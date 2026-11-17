@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
@@ -9,7 +9,7 @@ from app.core.i18n import get_locale, t
 from app.db.session import get_db
 from app.models.correction_plan import CorrectionPlan, CorrectionPlanStage, CorrectionPlanStatus
 from app.models.user import User
-from app.schemas.governance import CorrectionPlanCreate, CorrectionPlanOut
+from app.schemas.governance import CorrectionPlanCreate, CorrectionPlanOut, CorrectionPlanResolve
 from app.services.audit import log_action
 
 router = APIRouter(prefix="/correction-plans", tags=["correction-plans"])
@@ -29,6 +29,11 @@ def _to_out(db: Session, plan: CorrectionPlan) -> CorrectionPlanOut:
         started_by_id=plan.started_by_id,
         started_at=plan.started_at,
         resolved_at=plan.resolved_at,
+        target_months=plan.target_months,
+        deadline_at=plan.deadline_at,
+        min_score_met=plan.min_score_met,
+        load_restored=plan.load_restored,
+        positive_dynamics=plan.positive_dynamics,
     )
 
 
@@ -60,12 +65,39 @@ def create_correction_plan(
     except ValueError:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=t("invalid_status", locale))
 
+    # Nizom 3.3 ladder: one active plan at a time; warning follows a load reduction; termination follows two warnings.
+    active_exists = db.scalar(
+        select(CorrectionPlan.id).where(
+            CorrectionPlan.user_id == payload.user_id, CorrectionPlan.status == CorrectionPlanStatus.active
+        )
+    )
+    if active_exists is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=t("correction_plan_active_exists", locale))
+    prior_stages = db.scalars(
+        select(CorrectionPlan.stage).where(
+            CorrectionPlan.user_id == payload.user_id, CorrectionPlan.positive_dynamics.is_(False)
+        )
+    ).all()
+    if stage == CorrectionPlanStage.warning and CorrectionPlanStage.load_reduction not in prior_stages:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=t("correction_plan_stage_order", locale))
+    if (
+        stage == CorrectionPlanStage.termination
+        and sum(1 for s in prior_stages if s == CorrectionPlanStage.warning) < 2
+    ):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=t("correction_plan_stage_order", locale))
+
+    load_reduction_percent = payload.load_reduction_percent
+    if stage == CorrectionPlanStage.load_reduction and load_reduction_percent is None:
+        load_reduction_percent = 25.0  # Nizom 3.3: main teaching load is cut down to 25%
+
     plan = CorrectionPlan(
+        target_months=payload.target_months,
+        deadline_at=datetime.now(timezone.utc) + timedelta(days=30 * payload.target_months),
         user_id=payload.user_id,
         period=payload.period,
         stage=stage,
         reason=payload.reason,
-        load_reduction_percent=payload.load_reduction_percent,
+        load_reduction_percent=load_reduction_percent,
         started_by_id=current_user.id,
     )
     db.add(plan)
@@ -81,6 +113,7 @@ def create_correction_plan(
 def resolve_correction_plan(
     plan_id: int,
     request: Request,
+    payload: CorrectionPlanResolve | None = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role("super_admin", "admin")),
 ) -> CorrectionPlanOut:
@@ -89,8 +122,17 @@ def resolve_correction_plan(
     if plan is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=t("correction_plan_not_found", locale))
 
+    if plan.status == CorrectionPlanStatus.resolved:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=t("invalid_status", locale))
+
+    min_score_met = payload.min_score_met if payload else False
     plan.status = CorrectionPlanStatus.resolved
     plan.resolved_at = datetime.now(timezone.utc)
+    plan.min_score_met = min_score_met
+    if min_score_met:
+        # Nizom 3.3: load is restored and the next year the teacher is evaluated as "ijobiy dinamikali".
+        plan.positive_dynamics = True
+        plan.load_restored = plan.stage == CorrectionPlanStage.load_reduction
 
     log_action(db, current_user.id, "resolve", "correction_plan", plan.id)
     db.commit()

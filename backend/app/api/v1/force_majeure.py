@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
@@ -9,7 +9,9 @@ from app.core.i18n import get_locale, t
 from app.db.session import get_db
 from app.models.force_majeure import ForceMajeureCategory, ForceMajeureDeclaration, ForceMajeureStatus
 from app.models.user import User
-from app.schemas.governance import ForceMajeureCreate, ForceMajeureOut
+from app.models.period_deadline import PeriodDeadline
+from app.schemas.governance import ForceMajeureCreate, ForceMajeureOut, PeriodDeadlineIn, PeriodDeadlineOut
+from app.services.governance import FORCE_MAJEURE_NOTICE_DAYS, effective_ariza_deadline
 from app.services.audit import log_action
 
 router = APIRouter(prefix="/force-majeure", tags=["force-majeure"])
@@ -27,6 +29,8 @@ def _to_out(declaration: ForceMajeureDeclaration) -> ForceMajeureOut:
         status=declaration.status.value,
         started_at=declaration.started_at,
         resolved_at=declaration.resolved_at,
+        event_date=declaration.event_date,
+        late_notice=declaration.late_notice,
     )
 
 
@@ -70,6 +74,9 @@ def declare_force_majeure(
         category=category,
         description=payload.description,
         extension_days=payload.extension_days,
+        event_date=payload.event_date,
+        late_notice=payload.event_date is not None
+        and date.today() - payload.event_date > timedelta(days=FORCE_MAJEURE_NOTICE_DAYS),
     )
     db.add(declaration)
     db.flush()
@@ -117,3 +124,32 @@ def resolve_force_majeure(
     db.commit()
     db.refresh(declaration)
     return _to_out(declaration)
+
+
+@router.get("/deadlines/{period}", response_model=PeriodDeadlineOut)
+def get_period_deadline(
+    period: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> PeriodDeadlineOut:
+    base, extension, effective = effective_ariza_deadline(db, current_user.id, period)
+    return PeriodDeadlineOut(period=period, ariza_deadline=base, extension_days=extension, effective_deadline=effective)
+
+
+@router.put("/deadlines/{period}", response_model=PeriodDeadlineOut)
+def set_period_deadline(
+    period: str,
+    payload: PeriodDeadlineIn,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("super_admin", "admin")),
+) -> PeriodDeadlineOut:
+    row = db.scalar(select(PeriodDeadline).where(PeriodDeadline.period == period))
+    if row is None:
+        row = PeriodDeadline(period=period, ariza_deadline=payload.ariza_deadline)
+        db.add(row)
+    else:
+        row.ariza_deadline = payload.ariza_deadline
+    log_action(db, current_user.id, "set_deadline", "period_deadline", None)
+    db.commit()
+    base, extension, effective = effective_ariza_deadline(db, current_user.id, period)
+    return PeriodDeadlineOut(period=period, ariza_deadline=base, extension_days=extension, effective_deadline=effective)

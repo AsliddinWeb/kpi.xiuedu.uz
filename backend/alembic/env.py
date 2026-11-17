@@ -26,6 +26,7 @@ from app.models import (  # noqa: F401  ensures models are registered on Base.me
     kpi_result,
     kpi_template,
     payroll_export,
+    period_deadline,
     position,
     summary,
     user,

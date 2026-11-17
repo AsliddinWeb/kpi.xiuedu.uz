@@ -1,7 +1,7 @@
 import enum
 from datetime import datetime
 
-from sqlalchemy import DateTime, Float, ForeignKey, String, Text
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy import func
 from sqlalchemy.orm import Mapped, mapped_column
@@ -39,3 +39,8 @@ class CorrectionPlan(Base):
     started_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    target_months: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
+    deadline_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    min_score_met: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    load_restored: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    positive_dynamics: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

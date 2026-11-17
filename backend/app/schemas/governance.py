@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel, Field
 
@@ -38,6 +38,11 @@ class CorrectionPlanCreate(BaseModel):
     stage: str
     reason: str = Field(min_length=1)
     load_reduction_percent: float | None = Field(default=None, ge=0, le=100)
+    target_months: int = Field(default=3, ge=3, le=6)
+
+
+class CorrectionPlanResolve(BaseModel):
+    min_score_met: bool = False
 
 
 class CorrectionPlanOut(BaseModel):
@@ -52,6 +57,11 @@ class CorrectionPlanOut(BaseModel):
     started_by_id: int
     started_at: datetime
     resolved_at: datetime | None
+    target_months: int
+    deadline_at: datetime | None
+    min_score_met: bool | None
+    load_restored: bool
+    positive_dynamics: bool
 
 
 class ForceMajeureCreate(BaseModel):
@@ -60,6 +70,7 @@ class ForceMajeureCreate(BaseModel):
     category: str
     description: str = Field(min_length=1)
     extension_days: int = Field(default=0, ge=0)
+    event_date: date | None = None
 
 
 class ForceMajeureOut(BaseModel):
@@ -73,6 +84,28 @@ class ForceMajeureOut(BaseModel):
     status: str
     started_at: datetime
     resolved_at: datetime | None
+    event_date: date | None
+    late_notice: bool
+
+
+class PeriodDeadlineIn(BaseModel):
+    ariza_deadline: date
+
+
+class PeriodDeadlineOut(BaseModel):
+    period: str
+    ariza_deadline: date | None
+    extension_days: int
+    effective_deadline: date | None
+
+
+class IncentiveRecommendationOut(BaseModel):
+    user_id: int
+    full_name: str
+    position_title: str
+    minimal_score: float
+    current_score: float
+    threshold_score: float
 
 
 class IncentiveCreate(BaseModel):

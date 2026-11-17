@@ -19,11 +19,13 @@ def test_correction_plan_create_and_resolve(client, seed_users):
     _login(client, "admin@test.com")
     created = client.post(
         "/api/v1/correction-plans",
-        json={"user_id": seed_users["employee"].id, "period": "2026-07", "stage": "warning", "reason": "Past natija"},
+        json={"user_id": seed_users["employee"].id, "period": "2026-07", "stage": "load_reduction", "reason": "Past natija"},
     )
     assert created.status_code == 201
     body = created.json()
     assert body["status"] == "active"
+    assert body["load_reduction_percent"] == 25.0
+    assert body["deadline_at"] is not None
 
     resolved = client.patch(f"/api/v1/correction-plans/{body['id']}/resolve")
     assert resolved.status_code == 200

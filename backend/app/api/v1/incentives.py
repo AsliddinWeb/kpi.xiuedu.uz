@@ -8,9 +8,12 @@ from app.api.deps import OVERSIGHT_ROLES, get_current_user, require_role
 from app.core.i18n import get_locale, t
 from app.db.session import get_db
 from app.models.incentive import Incentive, IncentiveStatus, IncentiveType
+from app.models.kpi_result import KpiResult
+from app.models.position import Position
 from app.models.user import User
-from app.schemas.governance import IncentiveCreate, IncentiveOut, IncentiveRevoke
+from app.schemas.governance import IncentiveCreate, IncentiveOut, IncentiveRecommendationOut, IncentiveRevoke
 from app.services.audit import log_action
+from app.services.governance import INCENTIVE_THRESHOLD_RATIO
 
 router = APIRouter(prefix="/incentives", tags=["incentives"])
 
@@ -52,6 +55,42 @@ def list_incentives(
 
     incentives = db.scalars(query.order_by(Incentive.decided_at.desc())).all()
     return [_to_out(db, i) for i in incentives]
+
+
+@router.get("/recommendations", response_model=list[IncentiveRecommendationOut])
+def recommend_incentives(
+    period: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role(*OVERSIGHT_ROLES)),
+) -> list[IncentiveRecommendationOut]:
+    """Nizom 4.3: users whose score is >= 150% of their position's minimal_score and who have no active incentive yet."""
+    rewarded = set(
+        db.scalars(
+            select(Incentive.user_id).where(Incentive.period == period, Incentive.status == IncentiveStatus.active)
+        ).all()
+    )
+    rows = db.execute(
+        select(User, Position, KpiResult)
+        .join(Position, Position.id == User.position_id)
+        .join(KpiResult, (KpiResult.user_id == User.id) & (KpiResult.period == period))
+        .where(Position.minimal_score.is_not(None), User.is_active.is_(True))
+    ).all()
+    out = []
+    for user, position, result in rows:
+        threshold = position.minimal_score * INCENTIVE_THRESHOLD_RATIO
+        if user.id in rewarded or result.total_score < threshold:
+            continue
+        out.append(
+            IncentiveRecommendationOut(
+                user_id=user.id,
+                full_name=user.full_name,
+                position_title=position.title,
+                minimal_score=position.minimal_score,
+                current_score=result.total_score,
+                threshold_score=threshold,
+            )
+        )
+    return sorted(out, key=lambda r: r.current_score, reverse=True)
 
 
 @router.post("", response_model=IncentiveOut, status_code=status.HTTP_201_CREATED)

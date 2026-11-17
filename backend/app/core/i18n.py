@@ -299,6 +299,21 @@ MESSAGES: dict[str, dict[str, str]] = {
         "ru": "Сводка не найдена",
         "en": "Summary not found",
     },
+    "correction_plan_active_exists": {
+        "uz": "Bu xodimda faol tuzatish rejasi bor - avval uni yakunlang",
+        "ru": "У сотрудника уже есть активный план исправления - сначала завершите его",
+        "en": "This employee already has an active correction plan - resolve it first",
+    },
+    "correction_plan_stage_order": {
+        "uz": "Bosqich ketma-ketligi buzildi: ogohlantirish yuklama qisqartirishdan, bekor qilish esa ikki ogohlantirishdan keyin bo'lishi kerak",
+        "ru": "Нарушена последовательность этапов: предупреждение - после сокращения нагрузки, расторжение - после двух предупреждений",
+        "en": "Stage order violated: warning requires a prior load reduction, termination requires two prior warnings",
+    },
+    "ariza_deadline_passed": {
+        "uz": "Ariza topshirish muddati o'tib ketgan",
+        "ru": "Срок подачи заявок истёк",
+        "en": "The ariza submission deadline has passed",
+    },
     "correction_plan_not_found": {
         "uz": "Tuzatish rejasi topilmadi",
         "ru": "План исправления не найден",

@@ -1,6 +1,6 @@
 import json
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
@@ -27,6 +27,7 @@ from app.models.kpi_indicator import KpiIndicator
 from app.models.user import User
 from app.schemas.ariza import ArizaCoAuthorIn, ArizaOut, HeadRejectRequest, RejectArizaRequest, ScoreArizaRequest
 from app.services.audit import log_action
+from app.services.governance import effective_ariza_deadline
 from app.services.kpi_result import recompute_kpi_result
 from app.services.rank_override import effective_indicator_max
 
@@ -86,6 +87,10 @@ async def submit_ariza(
     indicator = db.get(KpiIndicator, kpi_indicator_id)
     if indicator is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=t("indicator_not_found", locale))
+
+    _, _, effective_deadline = effective_ariza_deadline(db, current_user.id, period)
+    if effective_deadline is not None and date.today() > effective_deadline:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=t("ariza_deadline_passed", locale))
 
     uploaded_files = [f for f in files if f.filename]
     if indicator.requires_file and not uploaded_files:
