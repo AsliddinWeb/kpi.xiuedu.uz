@@ -15,7 +15,7 @@ from app.schemas.ariza import ResponsibleOut, ResponsibleUpdate, ResponsibleUser
 from app.services.arizalar import by_id
 from app.services.audit import log_action
 from app.services.duties import RESPONSIBLE_ROLES
-from app.services.notifications import notify
+from app.services.notifications import notify, settle
 
 router = APIRouter(prefix="/responsibles", tags=["responsibles"])
 
@@ -63,6 +63,8 @@ def set_responsibles(
     ))
     db.add_all(CategoryResponsible(category_code=category_code, user_id=uid) for uid in wanted - current)
     notify(db, wanted - current, "responsible_assigned", {"category": category_code}, "/dashboard/review")
+    for uid in wanted - current:
+        settle(db, ["duty_needed"], f"/dashboard/employees/{uid}")
     log_action(
         db, current_user.id, "set_responsibles", "kpi_category", None,
         details={"category": category_code, "before": sorted(current), "after": sorted(wanted)},

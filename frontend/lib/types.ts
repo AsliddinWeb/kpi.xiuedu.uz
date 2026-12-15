@@ -15,6 +15,8 @@ export type Capabilities = {
   must_change_password: boolean;
   must_setup_totp: boolean;
   needs_direction: boolean;
+  /** HEMIS lavozimidan vazifa topilmadi va hali biriktirilmagan */
+  has_duty: boolean;
 };
 
 export type ArizaFile = {

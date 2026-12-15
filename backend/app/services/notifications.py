@@ -20,13 +20,13 @@ GROUPS: dict[str, tuple[str, ...]] = {
     "system": (
         "responsible_assigned", "template_assigned", "correction_plan_started", "correction_plan_closed",
         "force_majeure_declared", "force_majeure_acknowledged", "force_majeure_rejected", "force_majeure_resolved",
-        "incentive_given", "incentive_revoked", "role_assigned", "role_needed",
+        "incentive_given", "incentive_revoked", "role_assigned", "role_needed", "duty_needed",
     ),
 }
 # Shunchaki xabar emas, odamdan ish kutilayotgan turlar.
 ACTIONABLE = {
     "ariza_submitted", "ariza_returned", "ariza_ready_to_score", "ariza_rescore", "ariza_rereview", "act_requested", "plan_submitted",
-    "plan_returned", "plan_item_proposed", "plan_reported", "plan_report_returned", "role_needed", "force_majeure_declared",
+    "plan_returned", "plan_item_proposed", "plan_reported", "plan_report_returned", "role_needed", "duty_needed", "force_majeure_declared",
 }
 GROUP_OF = {kind: group for group, kinds in GROUPS.items() for kind in kinds}
 

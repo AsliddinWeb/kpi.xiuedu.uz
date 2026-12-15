@@ -34,6 +34,7 @@ export default async function DashboardPage() {
     <div className="space-y-5">
       <Hero viewer={{ role: user.role, caps }} name={user.full_name} subtitle={user.hemis_staff_position_name ?? tr(user.role)} returned={returned} kpi={kpi} overview={overview} />
       {caps.needs_direction && <Notice tone="warning" icon={IconInfoCircle}>{th("needsDirection")}</Notice>}
+      {caps.has_duty === false && !caps.needs_direction && <Notice icon={IconInfoCircle}>{th("noDuty")}</Notice>}
       {!!toReview?.items.length && <QueueCard mode="review" {...toReview} />}
       {!!toScore?.items.length && <QueueCard mode="score" {...toScore} />}
       {kpi && <MyScoreCard data={kpi} plan={plan} />}

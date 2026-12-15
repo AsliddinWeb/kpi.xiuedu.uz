@@ -26,7 +26,7 @@ from app.core.security import (
     verify_password,
 )
 from app.db.session import get_db
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.models.user_session import UserSession
 from app.schemas.auth import (
     LoginRequest,
@@ -49,6 +49,7 @@ from app.services.hemis_oauth import (
     find_or_create_user,
 )
 from app.services.duties import has_duty
+from app.services.notifications import notify, user_ids_with_roles
 from app.services.hemis_rest import try_sync_user
 from app.services.photos import refresh_photo
 from app.services.teacher import assign_template
@@ -300,14 +301,13 @@ def hemis_callback(
     if not try_sync_user(db, user, timeout=6):
         refresh_photo(db, user, [user.hemis_image_url, user.hemis_picture_url], timeout=5)
         assign_template(db, user)
-    elif not has_duty(db, user):
-        user_id = user.id
-        db.rollback()
-        # Lavozimi o'zgargan: boshqa qurilmalardagi ochiq seanslari ham yopiladi.
-        sessions.revoke_all(db, user_id)
-        log_action(db, None, "login_failed", "user", None, details={"reason": "hemis_no_duty"})
-        db.commit()
-        return fail("hemis_no_duty")
+    elif not has_duty(db, user) and user.last_login_at is None:
+        # Vazifasi aniqlanmagan xodim ham kiradi (masalan, baholashga jalb qilingan bo'lim xodimi).
+        # Birinchi kirishida administratorlarga xabar boradi: kerak bo'lsa rol yoki yo'nalish biriktiradi.
+        notify(
+            db, user_ids_with_roles(db, UserRole.super_admin, UserRole.admin), "duty_needed",
+            {"name": user.full_name}, f"/dashboard/employees/{user.id}",
+        )
 
     if user.totp_enabled:
         # 2FA yoqilgan hisob HEMIS orqali kirganda ham ikkinchi bosqichdan o'tadi.

@@ -14,7 +14,7 @@ from app.models.user import User, UserRole
 from app.models.user_session import UserSession
 from app.nizom.definition import LEADER_SLOTS, REVIEWABLE_CATEGORY_CODES
 from app.services import sessions
-from app.services.duties import needs_direction
+from app.services.duties import has_duty, needs_direction
 
 CONFIG_ROLES = ("super_admin", "admin")
 """Tizimni sozlaydi va aktlarni hal qiladi, lekin xulosa bermaydi va ball qo'ymaydi."""
@@ -115,4 +115,5 @@ def capabilities_of(db: Session, user: User) -> dict:
         "must_change_password": user.must_change_password,
         "must_setup_totp": requires_totp_setup(user),
         "needs_direction": needs_direction(user),
+        "has_duty": has_duty(db, user),
     }

@@ -33,6 +33,9 @@ GROUPS = {
     "Ta'lim sifatini nazorat qilish bo'limi: ball qo'yadi": [
         person("4008", "KARIMOV AZIZ", (715, "Ta'lim sifatini nazorat qilish bo'limi"), ["Bosh mutaxassis"]),
     ],
+    "Vazifasi yo'q xodim: kiradi, administratorga xabar boradi": [
+        person("4009", "SOBIROVA GULNORA", (716, "Marketing va PR bo'limi"), ["Uslubchi"]),
+    ],
     "Rektor va prorektorlar: yil yakunida tavsiya bali beradi": [
         person("4001", "ORTIQOV UMIDJON", RECTORATE, ["Rektor"]),
         person("4002", "NORMATOV SHERZOD", RECTORATE, ["Birinchi prorektor"]),

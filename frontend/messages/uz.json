@@ -151,7 +151,8 @@
     "force_majeure_resolved": "Fors-major holati yakunlandi: {comment}",
     "correction_plan_closed": "Chora yakunlandi ({stage}), {met, select, true {minimal ball bajarildi} other {minimal ball bajarilmadi}}: {comment}",
     "incentive_given": "Siz rag'batlantirildingiz: «{title}»",
-    "incentive_revoked": "«{title}» rag'bati bekor qilindi: {comment}"
+    "incentive_revoked": "«{title}» rag'bati bekor qilindi: {comment}",
+    "duty_needed": "{name} tizimga kirdi, lekin unga vazifa topilmadi. Baholashda qatnashsa, rol yoki yo'nalish biriktiring"
   },
   "ariza": {
     "title": "Hujjat nomi",
@@ -505,7 +506,8 @@
     "needsDirection": "HEMIS'da lavozimingiz «Prorektor» deb yozilgan, qaysi yo'nalish prorektori ekaningiz ko'rsatilmagan. Administratorga xabar yuborildi: u belgilagach, vazifalaringiz shu yerda chiqadi",
     "queueReview": "Xulosa kutayotgan hujjatlar",
     "queueScore": "Ball kutayotgan hujjatlar",
-    "queueAll": "Hammasi ({n})"
+    "queueAll": "Hammasi ({n})",
+    "noDuty": "Sizga hali vazifa biriktirilmagan. Baholashda qatnashsangiz, administrator sizga rol yoki yo'nalish biriktiradi va bu yerda ishlaringiz paydo bo'ladi"
   },
   "leaderboard": {
     "heading": "Reyting",

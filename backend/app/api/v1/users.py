@@ -452,7 +452,7 @@ def update_employee(
         db.execute(delete(CategoryResponsible).where(CategoryResponsible.user_id == user.id))
     after = {"role": user.role.value, "is_active": user.is_active, "kpi_track": user.kpi_track}
     if payload.role is not None or not user.is_active:
-        settle(db, ["role_needed"], f"/dashboard/employees/{user.id}")
+        settle(db, ["role_needed", "duty_needed"], f"/dashboard/employees/{user.id}")
     if before["role"] != after["role"] or not user.is_active or relinked:
         # Huquqi o'zgargan odam yangi huquq bilan qaytadan kiradi.
         sessions.revoke_all(db, user.id)

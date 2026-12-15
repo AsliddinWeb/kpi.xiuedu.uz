@@ -10,7 +10,7 @@ Tizimga XIU xodimlari `hemis.xiuedu.uz` orqali (o'zining mavjud HEMIS hisobi bil
 4. HEMIS foydalanuvchini bizning `HEMIS_REDIRECT_URI` manzilimizga (`/api/v1/auth/hemis/callback`) `code` va `state` bilan qaytaradi.
 5. Backend `state`ni tekshiradi, `code`ni HEMIS'ning `oauth/access-token` metodiga almashtiradi, so'ng `oauth/api/user` orqali xodim profilini oladi.
 6. Profil `uuid` bo'yicha, keyin xodim raqami (`employee_id_number`) bo'yicha mavjud hisobga bog'lanadi. Email bo'yicha bog'lash faqat `employee` rolidagi hisoblar uchun ishlaydi: HEMIS'da emailni o'zgartirib administrator hisobini egallab bo'lmaydi. Topilmasa, yangi hisob yaratiladi. Talabalar kiritilmaydi. HEMIS'ga bog'langan mahalliy hisobning paroli bekor qilinadi va sessiyalari yopiladi.
-7. Lavozim, kafedra, ilmiy daraja va fanlar REST API orqali yangilanadi, rol lavozimdan aniqlanadi (pastga qarang). Tizimda vazifasi yo'q xodim (masalan, buxgalter) kiritilmaydi va sababi ekranda yoziladi.
+7. Lavozim, kafedra, ilmiy daraja va fanlar REST API orqali yangilanadi, rol lavozimdan aniqlanadi (pastga qarang). Lavozimidan vazifa chiqmagan xodim ham kiradi, chunki baholashga jalb qilingan bo'lishi mumkin. U faqat umumiy sahifalarni (Nizom, jadvallar, reyting) ko'radi va bosh sahifada «vazifa biriktirilmagan» degan izoh chiqadi. Uning birinchi kirishida administratorlarga xabar boradi. Administrator rol yoki yo'nalish biriktirgach, xabar yopiladi.
 8. Sessiya ochiladi: `access_token` (15 daqiqa) va `session_refresh` (har yangilanishda almashadi) cookie'lari o'rnatiladi va foydalanuvchi `/dashboard`ga o'tadi.
 
 Administrator va superadministrator parol bilan `/login/admin` sahifasida kiradi;

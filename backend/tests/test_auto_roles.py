@@ -7,6 +7,7 @@ from app.api.v1 import auth as auth_api
 from app.core.security import verify_password
 from app.models.audit_log import AuditLog
 from app.models.category_responsible import CategoryResponsible
+from app.models.notification import Notification
 from app.models.user import AuthProvider, User, UserRole
 from app.services import hemis_rest
 from app.services.duties import role_from_jobs
@@ -85,7 +86,7 @@ def test_role_is_taken_back_when_position_changes(db_session, login):
 
 def test_inactive_position_gives_no_role(login):
     location, user = login([row("Rektor", **{**unit("Rektorat"), "active": False})])
-    assert "hemis_no_duty" in location and user is None
+    assert location.endswith("/dashboard") and user.role == UserRole.employee
 
 
 def test_role_set_by_admin_is_kept(db_session, client, seed_users, login):
@@ -102,9 +103,28 @@ def test_role_set_by_admin_is_kept(db_session, client, seed_users, login):
     assert body["role"] == "employee" and body["role_locked"] is False
 
 
-def test_staff_without_duty_cannot_enter(db_session, login):
-    location, user = login([row("Bosh hisobchi", **unit("Buxgalteriya"))])
-    assert location == "http://testserver/login?error=hemis_no_duty" and user is None
+def test_staff_without_duty_enters_and_admins_are_told_once(db_session, client, seed_users, login):
+    """Baholashga jalb qilingan, lekin HEMIS lavozimidan vazifasi chiqmaydigan xodim ham kiradi."""
+    location, user = login([row("Uslubchi", **unit("Marketing bo'limi"))])
+    assert location == "http://testserver/dashboard" and user.role == UserRole.employee and not user.is_teacher
+    caps = client.get(f"{API}/auth/me").json()["capabilities"]
+    assert caps["has_duty"] is False and not caps["can_teach"] and not caps["can_monitor"]
+    href = f"/dashboard/employees/{user.id}"
+    told = db_session.scalars(select(Notification).where(Notification.kind == "duty_needed", Notification.href == href)).all()
+    assert {n.user_id for n in told} == {seed_users["super_admin"].id, seed_users["admin"].id} and all(n.needs_action for n in told)
+
+    login([row("Uslubchi", **unit("Marketing bo'limi"))])  # ikkinchi kirishda takror xabar yo'q
+    assert len(db_session.scalars(select(Notification).where(Notification.kind == "duty_needed")).all()) == len(told)
+
+    # Administrator rol berdi: xabar yopiladi, xodimning vazifasi paydo bo'ladi
+    user_id = user.id
+    client.cookies.clear()
+    client.post(f"{API}/auth/login", json={"email": seed_users["super_admin"].email, "password": TEST_PASSWORD})
+    assert client.patch(f"{API}/users/{user_id}", json={"role": "quality_control"}).status_code == 200
+    db_session.expire_all()
+    assert not any(n.needs_action for n in db_session.scalars(select(Notification).where(Notification.kind == "duty_needed")))
+    _, user = login([row("Uslubchi", **unit("Marketing bo'limi"))])
+    assert client.get(f"{API}/auth/me").json()["capabilities"]["has_duty"] is True
 
 
 def test_unit_head_becomes_direction_responsible_until_leaving(db_session, login):

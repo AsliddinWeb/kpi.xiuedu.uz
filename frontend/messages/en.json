@@ -151,7 +151,8 @@
     "force_majeure_resolved": "The force-majeure case is closed: {comment}",
     "correction_plan_closed": "Measure closed ({stage}), {met, select, true {minimum score met} other {minimum score not met}}: {comment}",
     "incentive_given": "You have been rewarded: “{title}”",
-    "incentive_revoked": "The reward “{title}” was revoked: {comment}"
+    "incentive_revoked": "The reward “{title}” was revoked: {comment}",
+    "duty_needed": "{name} signed in but has no duty yet. If they take part in evaluation, assign a role or direction"
   },
   "ariza": {
     "title": "Document title",
@@ -505,7 +506,8 @@
     "needsDirection": "HEMIS lists you as “Vice-rector” without a direction. The administrator has been told; your tasks will appear here once it is set",
     "queueReview": "Documents waiting for review",
     "queueScore": "Documents waiting for a score",
-    "queueAll": "All ({n})"
+    "queueAll": "All ({n})",
+    "noDuty": "No duty has been assigned to you yet. If you take part in evaluation, an administrator will assign a role or direction and your tasks will appear here"
   },
   "leaderboard": {
     "heading": "Ranking",

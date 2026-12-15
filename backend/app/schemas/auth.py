@@ -69,6 +69,8 @@ class Capabilities(BaseModel):
     must_change_password: bool
     must_setup_totp: bool
     needs_direction: bool
+    has_duty: bool = True
+    """HEMIS lavozimidan vazifa topilmadi va hali biriktirilmagan: kiradi, lekin ko'radigan ishi yo'q."""
     """HEMIS'da shunchaki "Prorektor": qaysi biri ekanini administrator belgilashi kutilmoqda."""
 
 
