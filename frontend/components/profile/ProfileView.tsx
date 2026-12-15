@@ -11,6 +11,7 @@ import Overlay from "@/components/ui/Overlay";
 import { useToast } from "@/components/ui/Toast";
 import type { Me } from "@/lib/auth";
 import { api } from "@/lib/client";
+import { roleKey } from "@/lib/roles";
 import { fmtDateTime } from "@/lib/format";
 import PasswordForm from "./PasswordForm";
 import TotpSetup from "./TotpSetup";
@@ -79,7 +80,7 @@ export default function ProfileView({ user }: { user: Me }) {
             <Avatar name={user.full_name} src={user.photo_url} size={56} />
             <div className="min-w-0">
               <p className="font-semibold leading-snug text-text-1">{user.full_name}</p>
-              <p className="text-sm text-text-2">{tr(user.role)}</p>
+              <p className="text-sm text-text-2">{tr(roleKey(user))}</p>
             </div>
           </div>
           <dl className="mt-5 space-y-3 border-t border-border pt-4 text-sm">

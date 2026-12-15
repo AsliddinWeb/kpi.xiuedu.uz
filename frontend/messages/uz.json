@@ -63,7 +63,8 @@
     "prorektor_birinchi": "Birinchi prorektor",
     "prorektor_oquv": "O'quv ishlari bo'yicha prorektor",
     "prorektor_xalqaro": "Xalqaro hamkorlik, ilmiy ishlar va innovatsiyalar bo'yicha prorektor",
-    "quality_control": "Ta'lim sifatini nazorat qilish bo'limi"
+    "quality_control": "Ta'lim sifatini nazorat qilish bo'limi",
+    "teacher": "O'qituvchi"
   },
   "nav": {
     "dashboard": "Bosh sahifa",

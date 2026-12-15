@@ -12,6 +12,7 @@ import { useToast } from "@/components/ui/Toast";
 import { api } from "@/lib/client";
 import type { Department } from "@/lib/departments";
 import type { Employee } from "@/lib/employees";
+import { roleKey } from "@/lib/roles";
 import { fmtDateTime } from "@/lib/format";
 import EmployeeForm from "./EmployeeForm";
 
@@ -68,7 +69,7 @@ export default function EmployeeView({ employee: e, employees, departments, view
           <div className="min-w-0 flex-1 basis-64">
             <h1 className="text-lg font-bold text-text-1 lg:text-xl">{e.full_name}</h1>
             <div className="mt-2 flex flex-wrap gap-1.5">
-              <Pill>{tr(e.role)}{e.role_locked && e.auth_provider === "hemis" ? ` (${t("manual")})` : ""}</Pill>
+              <Pill>{tr(roleKey(e))}{e.role_locked && e.auth_provider === "hemis" ? ` (${t("manual")})` : ""}</Pill>
               {e.is_teacher && e.kpi_track && <Pill tone="accent">{tt(e.kpi_track)}{e.track_locked ? ` (${t("manual")})` : ""}</Pill>}
               {e.totp_enabled && <Pill tone="success">2FA</Pill>}
               {e.is_restricted && <Pill tone="danger">{t("restricted")}</Pill>}

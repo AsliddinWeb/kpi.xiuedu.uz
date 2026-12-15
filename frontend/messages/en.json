@@ -63,7 +63,8 @@
     "prorektor_birinchi": "First Vice-Rector",
     "prorektor_oquv": "Vice-Rector for Academic Affairs",
     "prorektor_xalqaro": "Vice-Rector for International Affairs, Science and Innovation",
-    "quality_control": "Education quality control"
+    "quality_control": "Education quality control",
+    "teacher": "Teacher"
   },
   "nav": {
     "dashboard": "Home",

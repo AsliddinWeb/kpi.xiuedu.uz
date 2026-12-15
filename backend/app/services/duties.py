@@ -31,7 +31,8 @@ def _rx(pattern: str) -> re.Pattern:
 
 _DEPUTY = _rx(r"o.?rinbosar|yordamchi|maslahatchi|kotib|заместител|помощник|советник|секретар")
 _PROREKTOR = _rx(r"prorektor|проректор")
-_RECTOR = _rx(r"(?<!pro)rektor\b|(?<!про)ректор\b")
+# Faqat alohida so'z: "Direktor"/"Директор" ham "rektor" bilan tugaydi, lekin rektor emas.
+_RECTOR = _rx(r"\brektori?\b|\bректора?\b")
 # Nizomdagi 3 ta prorektor. Tartib muhim: "birinchi prorektor" nomida boshqa yo'nalish ham yozilgan bo'lishi mumkin.
 _PROREKTOR_KINDS = (
     (_rx(r"birinchi|первый"), UserRole.prorektor_birinchi),

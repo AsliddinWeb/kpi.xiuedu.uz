@@ -5,6 +5,7 @@ from sqlalchemy import select
 
 from app.api.v1 import auth as auth_api
 from app.core.security import verify_password
+from app.models.audit_log import AuditLog
 from app.models.category_responsible import CategoryResponsible
 from app.models.user import AuthProvider, User, UserRole
 from app.services import hemis_rest
@@ -22,6 +23,13 @@ API = "/api/v1"
     ([("O'quv ishlari bo'yicha prorektor", "Rektorat"), ("Professor", "Matematika kafedrasi")], "prorektor_oquv"),
     ([("Xalqaro hamkorlik, ilmiy ishlar va innovatsiyalar bo'yicha prorektor", "Rektorat")], "prorektor_xalqaro"),
     ([("Prorektor", "Rektorat")], "employee"),
+    ([("Rektor", "Rektorat")], "rector"),
+    ([("Universitet rektori", "Rektorat")], "rector"),
+    ([("Ректор", "Ректорат")], "rector"),
+    # "Direktor" so'zi "rektor" bilan tugaydi - bu rektor emas
+    ([("Katta o'qituvchi", "Matematika kafedrasi"), ("Direktor", "Raqamli axborot texnologiyalari markazi")], "employee"),
+    ([("Директор", "Центр цифровых технологий")], "employee"),
+    ([("Rektor maslahatchisi", "Rektorat")], "employee"),
     ([("Rektor yordamchisi", "Rektorat")], "employee"),
     ([("Rektor maslahatchisi", "Rektorat")], "employee"),
     ([("Mutaxassis", "Ta'lim sifatini nazorat qilish bo'limi")], "quality_control"),
@@ -137,3 +145,16 @@ def test_known_password_stops_working_after_hemis_link(db_session, seed_users, l
     db_session.commit()
     _, user = login([row("Rektor", **unit("Rektorat"))])
     assert user.role == UserRole.rector and not verify_password(TEST_PASSWORD, user.password_hash)
+
+
+def test_director_wrongly_made_rector_is_corrected(login, db_session):
+    """Avvalgi xato: "Direktor" so'zidagi "rektor" rektor rolini bergan. Keyingi yangilash uni tuzatadi."""
+    jobs = [row("Katta o'qituvchi", form="O'rindoshlik"), row("Direktor", **unit("Raqamli axborot texnologiyalari markazi"))]
+    _, user = login(jobs)
+    assert user.role == UserRole.employee and user.is_teacher
+    user.role = UserRole.rector  # eski versiya bergan rol, administrator qulflamagan
+    db_session.commit()
+    _, user = login(jobs)
+    assert user.role == UserRole.employee
+    entry = db_session.scalars(select(AuditLog).where(AuditLog.action == "auto_role", AuditLog.entity_id == user.id)).all()[-1]
+    assert entry.details["before"] == "rector" and entry.details["after"] == "employee"
