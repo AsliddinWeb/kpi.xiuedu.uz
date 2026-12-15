@@ -33,6 +33,7 @@ class UserOut(BaseModel):
     theme_preference: str
     sidebar_collapsed: bool
     last_login_at: datetime | None
+    created_at: datetime | None = None
     photo_url: str | None
 
     # HEMIS OAuth (per-login sync)

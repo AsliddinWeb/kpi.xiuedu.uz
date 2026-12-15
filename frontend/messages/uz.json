@@ -16,7 +16,12 @@
     "typeName": "Ismni yozing va ro'yxatdan tanlang",
     "browse": "Tanlash",
     "changeFile": "Almashtirish",
-    "noFile": "Fayl tanlanmagan"
+    "noFile": "Fayl tanlanmagan",
+    "pagination": "Sahifalar",
+    "range": "{total} tadan {from}–{to}",
+    "prevPage": "Oldingi sahifa",
+    "nextPage": "Keyingi sahifa",
+    "pageN": "{n}-sahifa"
   },
   "category": {
     "methodical": "O'quv va o'quv-uslubiy faoliyat",
@@ -950,7 +955,6 @@
       "restricted": "Cheklangan",
       "inactive": "Faol emas"
     },
-    "more": "Yana {n} nafar",
     "hemisManaged": "Ism, kafedra, lavozim va ilmiy daraja HEMIS'dan keladi, bu yerda o'zgartirilmaydi",
     "passwordHint": "Kamida 12 belgi. Xodim birinchi kirishda uni almashtiradi",
     "roleHint": "Avtomatik tanlansa, lavozim o'zgarganda rol ham o'zgaradi. Qo'lda tanlangan rolga HEMIS tegmaydi",
@@ -988,7 +992,20 @@
     "hemisJobs": "HEMIS'dagi lavozimlari",
     "hemisJobsHint": "Kafedra, lavozim va daraja o'qituvchilik lavozimidan olinadi. Rol barcha lavozimlar bo'yicha aniqlanadi",
     "jobTeacher": "O'qituvchi",
-    "jobStaff": "Xodim"
+    "jobStaff": "Xodim",
+    "allRoles": "Barcha rollar",
+    "allDegrees": "Barcha darajalar",
+    "clearFilters": "Filtrlarni tozalash",
+    "sortBy": "Tartib",
+    "sort": {
+      "newest": "Avval yangi qo'shilganlar",
+      "name": "Ism bo'yicha (A–Z)",
+      "login": "Oxirgi kirish bo'yicha",
+      "department": "Bo'lim bo'yicha"
+    },
+    "isNew": "Yangi",
+    "addedOn": "Qo'shilgan: {date}",
+    "perPage": "Sahifada"
   },
   "profile": {
     "heading": "Mening profilim",

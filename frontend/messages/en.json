@@ -16,7 +16,12 @@
     "typeName": "Type a name and pick from the list",
     "browse": "Choose",
     "changeFile": "Change",
-    "noFile": "No file chosen"
+    "noFile": "No file chosen",
+    "pagination": "Pages",
+    "range": "{from}–{to} of {total}",
+    "prevPage": "Previous page",
+    "nextPage": "Next page",
+    "pageN": "Page {n}"
   },
   "category": {
     "methodical": "Teaching and methodical work",
@@ -950,7 +955,6 @@
       "restricted": "Restricted",
       "inactive": "Inactive"
     },
-    "more": "{n} more",
     "hemisManaged": "Name, department, position and degree come from HEMIS and can't be changed here",
     "passwordHint": "At least 12 characters. They'll change it at first sign-in",
     "roleHint": "With automatic, the role follows the position. HEMIS does not change a role chosen by hand",
@@ -988,7 +992,20 @@
     "hemisJobs": "Positions in HEMIS",
     "hemisJobsHint": "Department, position and degree come from the teaching position. The role is based on all positions",
     "jobTeacher": "Teacher",
-    "jobStaff": "Staff"
+    "jobStaff": "Staff",
+    "allRoles": "All roles",
+    "allDegrees": "All degrees",
+    "clearFilters": "Clear filters",
+    "sortBy": "Sort",
+    "sort": {
+      "newest": "Newest first",
+      "name": "By name (A–Z)",
+      "login": "By last sign-in",
+      "department": "By department"
+    },
+    "isNew": "New",
+    "addedOn": "Added: {date}",
+    "perPage": "Per page"
   },
   "profile": {
     "heading": "My profile",

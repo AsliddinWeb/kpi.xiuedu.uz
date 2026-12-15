@@ -24,6 +24,7 @@ export type Employee = {
   is_restricted: boolean;
   theme_preference: string;
   last_login_at: string | null;
+  created_at: string | null;
   hemis_phone: string | null;
   hemis_picture_url: string | null;
   /** Tizimda saqlangan HEMIS rasmi (/api/v1/users/{id}/photo) */
