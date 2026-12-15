@@ -42,7 +42,7 @@ def _create_from_definition(db: Session, table: Table, period: str) -> KpiTempla
         for i_index, indicator_def in enumerate(category_def.indicators):
             indicator = KpiIndicator(
                 kpi_category_id=category.id, number=indicator_def.number, key=indicator_def.key,
-                name=indicator_def.name, max_score=indicator_def.max_score,
+                name=indicator_def.name, description="\n".join(indicator_def.hints) or None, max_score=indicator_def.max_score,
                 split_by_authors=indicator_def.split_by_authors, requires_file=indicator_def.requires_file,
                 order_index=i_index,
             )

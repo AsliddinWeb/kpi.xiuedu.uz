@@ -42,7 +42,8 @@ function Points({ awarded, max }: { awarded: number; max: number }) {
   );
 }
 
-/** Nizom bandi: bandchalari (a, b, v ...) ichida ochiladi, hujjat aynan bandchaga yuklanadi. */
+/** Nizom bandi: bandchalari (a, b, v ...) ichida ochiladi, hujjat aynan bandchaga yuklanadi.
+ *  Tavsiyali bandda (hints) a, b, c ... faqat yo'l-yo'riq: hujjat bandning o'ziga bitta umumiy yuklanadi. */
 export default function IndicatorRow({
   indicator,
   categoryRoom,
@@ -78,6 +79,7 @@ export default function IndicatorRow({
       split: indicator.split_by_authors,
       perAuthorCap: sub?.per_author_cap ?? null,
       requiresFile: indicator.requires_file,
+      hints: sub ? undefined : indicator.hints,
     };
   }
 
@@ -106,6 +108,23 @@ export default function IndicatorRow({
             {closed && <p className="text-xs font-medium text-success">{t("closedNote")}</p>}
             {indicator.sub_items.length === 0 ? (
               <>
+                {indicator.hints.length > 0 && (
+                  <div className="rounded bg-surface-alt p-4">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-text-3">{t("hintsTitle")}</p>
+                    <ul className="mt-2 space-y-1.5">
+                      {indicator.hints.map((hint) => {
+                        const [, letter, text] = hint.match(/^([a-z])\)\s*(.*)$/i) ?? [null, null, hint];
+                        return (
+                          <li key={hint} className="flex gap-2 text-sm leading-relaxed text-text-1">
+                            {letter && <b className="min-w-4 text-tone">{letter})</b>}
+                            <span>{text}</span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    <p className="mt-2.5 text-xs text-text-2">{t("hintsNote", { max: fmtScore(indicator.max_score) })}</p>
+                  </div>
+                )}
                 {indicator.arizalar.length > 0 && <ArizaList items={indicator.arizalar} onOpen={onOpen} />}
                 {canSubmit && <Button tone="tone" size="sm" icon={IconPlus} onClick={() => onAdd(target(null))}>{t("addDoc")}</Button>}
               </>

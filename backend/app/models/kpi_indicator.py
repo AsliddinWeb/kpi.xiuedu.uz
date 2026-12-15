@@ -20,3 +20,8 @@ class KpiIndicator(Base):
     split_by_authors: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     requires_file: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     order_index: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+    @property
+    def hints(self) -> list[str]:
+        """Tavsiya ro'yxati (a, b, c ...): nima yuklash mumkinligi. Alohida ballanmaydi."""
+        return [line.strip() for line in (self.description or "").splitlines() if line.strip()]

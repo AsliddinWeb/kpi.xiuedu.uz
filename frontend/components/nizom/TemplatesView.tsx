@@ -163,6 +163,12 @@ function TemplateTree({ template }: { template: Template }) {
                         <div className="min-w-0 flex-1">
                           <p className="text-[15px] font-medium leading-relaxed text-text-1">{indicator.name}</p>
                           {indicator.split_by_authors && <p className="mt-1 text-xs text-text-3">{t("split")}</p>}
+                          {!!indicator.hints?.length && (
+                            <div className="mt-3 rounded bg-surface-alt px-4 py-3">
+                              <p className="text-xs font-semibold text-text-3">{t("hintsTitle")}</p>
+                              <ul className="mt-1.5 space-y-1 text-sm leading-relaxed text-text-2">{indicator.hints.map((h) => <li key={h}>{h}</li>)}</ul>
+                            </div>
+                          )}
                           {indicator.sub_items.length > 0 && (
                             <ul className="mt-3 divide-y divide-border rounded bg-surface-alt px-4">
                               {indicator.sub_items.map((sub) => (

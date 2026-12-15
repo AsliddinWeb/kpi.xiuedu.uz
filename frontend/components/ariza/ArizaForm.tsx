@@ -25,6 +25,8 @@ export type ArizaTarget = {
   split: boolean;
   perAuthorCap: number | null;
   requiresFile: boolean;
+  /** Bandga nima yuklash mumkinligi haqida tavsiya (alohida ballanmaydi) */
+  hints?: string[];
 };
 
 const Star = () => <span className="text-danger" aria-hidden> *</span>;
@@ -106,6 +108,12 @@ export default function ArizaForm({ target, ariza, onDone, onCancel }: { target:
       <div className="rounded-sm bg-surface-alt px-4 py-3">
         <p className="text-xs font-semibold text-accent">{target.clause}</p>
         <p className="mt-1 text-sm leading-relaxed text-text-1">{target.text}</p>
+        {!!target.hints?.length && (
+          <div className="mt-2.5">
+            <p className="text-xs font-semibold text-text-2">{t("hintsTitle")}</p>
+            <ul className="mt-1 space-y-0.5 text-xs leading-relaxed text-text-2">{target.hints.map((h) => <li key={h}>{h}</li>)}</ul>
+          </div>
+        )}
         <p className="mt-2 text-xs text-text-2">{t("maxAndRoom", { max: fmtScore(target.maxScore), room: fmtScore(target.room) })}</p>
       </div>
       {target.room === 0 && <Notice tone="warning" icon={IconInfoCircle}>{t(target.categoryFull ? "closedHintCategory" : "closedHint")}</Notice>}

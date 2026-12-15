@@ -35,3 +35,9 @@ def test_keys_are_unique_inside_a_table():
         keys = [i.key for c in table.categories for i in c.indicators]
         subs = [s.key for c in table.categories for i in c.indicators for s in i.sub_items]
         assert len(keys) == len(set(keys)) and len(subs) == len(set(subs))
+
+
+@pytest.mark.parametrize("track", TABLES)
+def test_content_items_are_hints_not_scored_parts(track):
+    content = next(i for c in TABLES[track].categories for i in c.indicators if i.key == "content")
+    assert content.sub_items == () and len(content.hints) == 4 and content.max_score == 5

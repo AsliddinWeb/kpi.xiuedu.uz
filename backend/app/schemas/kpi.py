@@ -24,6 +24,7 @@ class IndicatorOut(BaseModel):
     max_score: float
     split_by_authors: bool
     requires_file: bool
+    hints: list[str] = []
     sub_items: list[SubItemOut] = []
 
 

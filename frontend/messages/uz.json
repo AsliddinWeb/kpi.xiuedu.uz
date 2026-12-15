@@ -220,7 +220,8 @@
     "linkBad": "To'liq manzil yozing, masalan https://doi.org/10.1000/182",
     "missing": "To'ldirilmagan: {list}",
     "sameFile": "«{name}» allaqachon tanlangan",
-    "overLimit": "Ko'pi bilan {max} ta fayl biriktiriladi. {n} tasi qo'shilmadi: {names}"
+    "overLimit": "Ko'pi bilan {max} ta fayl biriktiriladi. {n} tasi qo'shilmadi: {names}",
+    "hintsTitle": "Masalan (tavsiya)"
   },
   "kpi": {
     "noTemplate": "Baholash jadvali hali biriktirilmagan",
@@ -275,7 +276,9 @@
     "minimalNotSet": "Lavozim uchun minimal ball belgilanmagan",
     "lockedRestricted": "Administrator yangi hujjat yuborishingizni vaqtincha to'xtatgan. Sababini administratordan so'rang",
     "startTitle": "Qanday boshlanadi",
-    "startText": "Yuqoridan yo'nalishni tanlang, pastda mos bandni oching va «Hujjat qo'shish»ni bosing. Hujjatni avval yo'nalish mas'uli tekshiradi, keyin Ta'lim sifati bo'limi ball qo'yadi. Har qadam haqida bildirishnoma keladi"
+    "startText": "Yuqoridan yo'nalishni tanlang, pastda mos bandni oching va «Hujjat qo'shish»ni bosing. Hujjatni avval yo'nalish mas'uli tekshiradi, keyin Ta'lim sifati bo'limi ball qo'yadi. Har qadam haqida bildirishnoma keladi",
+    "hintsTitle": "Nimalarni yuklash mumkin (tavsiya)",
+    "hintsNote": "Xohlaganingizni yuklang: video dars, taqdimot yoki boshqasi. Hammasi shu band bo'yicha birga, {max} ballgacha baholanadi"
   },
   "desk": {
     "reviewTitle": "Xulosa berish",
@@ -470,7 +473,8 @@
     "clauses": "{n} ta band",
     "unassignText": "{category} yo'nalishidagi hujjatlarni u endi tekshira olmaydi. Boshqa mas'ul bo'lmasa, bu yo'nalish hujjatlari kutib qoladi",
     "unassignDo": "Mas'ullikdan olish",
-    "langNote": "Nizom matni tasdiqlangan tilida keltirilgan"
+    "langNote": "Nizom matni tasdiqlangan tilida keltirilgan",
+    "hintsTitle": "Tavsiya: nima yuklash mumkin. Alohida ballanmaydi, hujjat bandga bitta umumiy yuklanadi"
   },
   "home2": {
     "todoEmpty": "Hozircha kutayotgan ish yo'q",

@@ -125,6 +125,8 @@ export type KpiIndicator = {
   room: number;
   split_by_authors: boolean;
   requires_file: boolean;
+  /** Faqat tavsiya (a, b, c ...): nima yuklash mumkin. Hujjat bandga bitta umumiy yuklanadi. */
+  hints: string[];
   sub_items: KpiSubItem[];
   arizalar: Ariza[];
 };
@@ -207,6 +209,7 @@ export type TemplateIndicator = {
   max_score: number;
   split_by_authors: boolean;
   requires_file: boolean;
+  hints?: string[];
   sub_items: TemplateSubItem[];
 };
 export type TemplateCategory = {

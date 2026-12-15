@@ -32,6 +32,9 @@ class Indicator:
     split_by_authors: bool = False
     requires_file: bool = True
     sub_items: tuple[SubItem, ...] = field(default=())
+    # Alohida ballanmaydigan, faqat yo'l-yo'riq: nima yuklash mumkin. Hujjat bandning o'ziga bitta umumiy yuklanadi
+    # va mas'ul butun band chegarasida ball qo'yadi (bazada `kpi_indicators.description`, har qator alohida).
+    hints: tuple[str, ...] = field(default=())
 
 
 @dataclass(frozen=True)
@@ -189,11 +192,11 @@ TITLED = Table(
     track="titled", annex_code="1", name="Ilmiy daraja va unvonga ega professor-o'qituvchilar",
     categories=(
         Category(METHODICAL, "O'quv-uslubiy ishlar", 36, (
-            Indicator("1", "content", "Ta'lim jarayoni uchun sifatli o'quv kontentlari yaratish", 5, sub_items=(
-                SubItem("a", "content.syllabus", "Ta'lim yo'nalishlari va mutaxassisliklari bo'yicha sillabus tayyorlash", 2),
-                SubItem("b", "content.video", "Videodarslar", 2),
-                SubItem("c", "content.slides", "Taqdimotlar", 1),
-                SubItem("d", "content.tests", "Test va topshiriqlar (mustaqil ta'lim va boshqalar)", 2),
+            Indicator("1", "content", "Ta'lim jarayoni uchun sifatli o'quv kontentlari yaratish", 5, hints=(
+                "a) Ta'lim yo'nalishlari va mutaxassisliklari bo'yicha sillabus tayyorlash",
+                "b) Videodarslar",
+                "c) Taqdimotlar",
+                "d) Test va topshiriqlar (mustaqil ta'lim va boshqalar)",
             )),
             Indicator("2", "textbook", "Darslik chop etish (Ballar barcha mualliflar o'rtasida teng taqsimlanadi)", 7, split_by_authors=True),
             Indicator("3", "study_guide", "O'quv qo'llanma chop etish (Ballar barcha mualliflar o'rtasida teng taqsimlanadi)", 6, split_by_authors=True),
@@ -230,11 +233,11 @@ UNTITLED = Table(
     track="untitled", annex_code="2", name="Ilmiy daraja va unvonga ega bo'lmagan professor-o'qituvchilar",
     categories=(
         Category(METHODICAL, "O'quv-uslubiy ishlar", 36, (
-            Indicator("1", "content", "Ta'lim uchun sifatli o'quv kontentlar yaratish", 5, sub_items=(
-                SubItem("a", "content.syllabus", "Ta'lim yo'nalishlari va mutaxassisliklari bo'yicha Fan (ishchi) dasturi va sillabus tayyorlash", 3),
-                SubItem("b", "content.video", "Videodarslar", 2),
-                SubItem("c", "content.slides", "Taqdimotlar", 1),
-                SubItem("d", "content.tests", "Test va topshiriqlar (mustaqil ta'lim va boshqalar)", 1),
+            Indicator("1", "content", "Ta'lim uchun sifatli o'quv kontentlar yaratish", 5, hints=(
+                "a) Ta'lim yo'nalishlari va mutaxassisliklari bo'yicha Fan (ishchi) dasturi va sillabus tayyorlash",
+                "b) Videodarslar",
+                "c) Taqdimotlar",
+                "d) Test va topshiriqlar (mustaqil ta'lim va boshqalar)",
             )),
             Indicator("2", "textbook", "Darslik yoki o'quv qo'llanma chop etish (Ballar barcha mualliflar o'rtasida teng taqsimlanadi)", 7, split_by_authors=True),
             Indicator("3", "method_guide", "Uslubiy ko'rsatma va uslubiy qo'llanmalar chop etish (Ballar barcha mualliflar o'rtasida teng taqsimlanadi)", 3, split_by_authors=True),

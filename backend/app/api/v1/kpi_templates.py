@@ -45,7 +45,7 @@ def _to_out(db: Session, template: KpiTemplate) -> KpiTemplateOut:
             if indicator.kpi_category_id != category.id:
                 continue
             out = IndicatorOut.model_validate({**{
-                f: getattr(indicator, f) for f in ("id", "number", "key", "name", "max_score", "split_by_authors", "requires_file")
+                f: getattr(indicator, f) for f in ("id", "number", "key", "name", "max_score", "split_by_authors", "requires_file", "hints")
             }})
             out.sub_items = [SubItemOut.model_validate(s) for s in tree.sub_items.values() if s.kpi_indicator_id == indicator.id]
             indicators.append(out)

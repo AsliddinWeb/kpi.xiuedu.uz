@@ -416,3 +416,26 @@ def test_overview(as_user, bands):
 def test_ariza_period_is_frozen(db_session, as_user, bands):
     submit(as_user(EMPLOYEE), without_subs(bands))
     assert db_session.scalar(select(Ariza.period)) == current_academic_year()
+
+
+def test_content_takes_one_upload_and_lists_hints(as_user, staff, seed_kpi_template, db_session):
+    """1-band: a/b/c/d faqat tavsiya; hujjat bandga bitta umumiy yuklanadi va 5 ball chegarasida baholanadi."""
+    content = db_session.scalar(
+        select(KpiIndicator).join(KpiCategory, KpiCategory.id == KpiIndicator.kpi_category_id)
+        .where(KpiCategory.kpi_template_id == seed_kpi_template["template"].id, KpiIndicator.key == "content")
+    )
+    assert db_session.scalars(select(KpiIndicatorSubItem).where(KpiIndicatorSubItem.kpi_indicator_id == content.id)).all() == []
+    assert [h[:2] for h in content.hints] == ["a)", "b)", "c)", "d)"] and "Videodarslar" in content.hints[1]
+
+    client = as_user(EMPLOYEE)
+    shown = next(i for c in client.get(f"{API}/dashboard/my-kpi").json()["categories"] for i in c["indicators"] if i["id"] == content.id)
+    assert shown["sub_items"] == [] and shown["hints"] == content.hints
+
+    ariza = submit(client, content, title="Videodars: Oliy matematika", name="havola.pdf")
+    assert ariza.status_code == 201, ariza.text
+    assert review(as_user(METHODICAL), ariza.json()["id"]).json()["status"] == "verified"
+    assert score(as_user(QUALITY), ariza.json()["id"], 5).json()["awarded_score"] == 5
+    # Band to'ldi: boshqa tavsiya bo'yicha ham ortiqcha ball berilmaydi
+    second = submit(as_user(EMPLOYEE), content, title="Taqdimotlar")
+    review(as_user(METHODICAL), second.json()["id"])
+    assert score(as_user(QUALITY), second.json()["id"], 1).status_code in (400, 409)

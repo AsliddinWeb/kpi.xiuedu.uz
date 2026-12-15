@@ -114,6 +114,8 @@ class MyKpiIndicator(BaseModel):
     room: float
     split_by_authors: bool
     requires_file: bool
+    # Bandga bitta umumiy hujjat yuklanadi; bular faqat nima yuklash mumkinligi haqida tavsiya.
+    hints: list[str] = []
     sub_items: list[MyKpiSubItem]
     arizalar: list[ArizaOut]
 

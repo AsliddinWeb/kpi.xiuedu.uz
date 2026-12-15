@@ -68,7 +68,7 @@ def build_my_kpi(db: Session, user: User, period: str) -> MyKpiOut:
                     id=indicator.id, number=indicator.number, name=indicator.name, max_score=indicator.max_score,
                     awarded=round(min(leader_score, indicator.max_score) if recs else usage.by_indicator[indicator.id], 2),
                     room=usage.room(tree, indicator.id, None), split_by_authors=indicator.split_by_authors,
-                    requires_file=indicator.requires_file,
+                    requires_file=indicator.requires_file, hints=indicator.hints,
                     sub_items=[
                         MyKpiSubItem(
                             id=s.id, letter=s.letter, label=s.label, max_score=s.max_score, per_author_cap=s.per_author_cap,
