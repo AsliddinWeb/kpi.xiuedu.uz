@@ -71,7 +71,7 @@ def _sheet(db: Session, viewer: User, period: str) -> RecommendationSheet:
             user_id=u.id, full_name=u.full_name,
             department_name=departments[u.department_id].name if u.department_id in departments else None,
             position_title=positions[u.position_id].title if u.position_id in positions else None,
-            image_url=u.hemis_image_url or u.hemis_picture_url, track=u.kpi_track,
+            image_url=u.photo_url, track=u.kpi_track,
             base_score=round((results[u.id].total_score if u.id in results else 0.0) - leader_total(db, u.id, period), 2),
             recommendation_id=rec.id if rec else None, score=rec.score if rec else None,
             comment=rec.comment if rec else None, given_at=rec.given_at if rec else None,

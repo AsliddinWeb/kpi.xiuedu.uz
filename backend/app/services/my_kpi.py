@@ -25,7 +25,7 @@ def _profile(db: Session, user: User, position: Position | None, period: str) ->
         .order_by(TeachingSubject.semester, TeachingSubject.name)
     ).all()
     return TeacherProfileOut(
-        user_id=user.id, full_name=user.full_name, image_url=user.hemis_image_url or user.hemis_picture_url,
+        user_id=user.id, full_name=user.full_name, image_url=user.photo_url,
         department_name=department.name if department else user.hemis_department_name,
         position_title=user.hemis_staff_position_name or (position.title if position else None),
         academic_degree_name=user.hemis_academic_degree_name, academic_rank_name=user.hemis_academic_rank_name,

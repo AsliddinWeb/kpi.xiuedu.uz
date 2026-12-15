@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 import openpyxl
 from openpyxl.styles import Font
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
@@ -18,6 +18,7 @@ from app.models.category_responsible import CategoryResponsible
 from app.models.department import Department
 from app.models.position import Position
 from app.models.user import AcademicDegree, User, UserRole
+from app.models.user_photo import UserPhoto
 from app.schemas.auth import PasswordChange, UserOut, UserPreferencesUpdate
 from app.schemas.employee import (
     PRIVILEGED_ROLES,
@@ -522,6 +523,26 @@ def list_removed_users(
 ) -> list[UserOut]:
     users = db.scalars(select(User).where(User.is_active.is_(False))).all()
     return [UserOut.model_validate(u) for u in users]
+
+
+@router.get("/{user_id}/photo")
+def get_photo(
+    user_id: int,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Xodim rasmi (HEMIS'dan olingan nusxa). Rasm reyting va ro'yxatlarda ko'rinadi, shuning uchun
+    tizimga kirgan har bir foydalanuvchiga ochiq; tizimdan tashqariga berilmaydi."""
+    photo = db.get(UserPhoto, user_id)
+    owner = db.get(User, user_id)
+    if photo is None or owner is None or not owner.photo_version:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=t("user_not_found", get_locale(request)))
+    etag = f'"{owner.photo_version}"'
+    headers = {"ETag": etag, "Cache-Control": "private, max-age=604800"}  # manzilda ?v= bor: rasm o'zgarsa manzil ham o'zgaradi
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
+    return Response(content=photo.content, media_type="image/jpeg", headers=headers)
 
 
 @router.get("/{user_id}", response_model=UserOut)

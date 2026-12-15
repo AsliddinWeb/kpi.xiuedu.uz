@@ -5,10 +5,13 @@ Keyingi HEMIS orqali kirishda o'zgarish KPI tizimida avtomatik ko'rinishi kerak.
 """
 
 import html
+import io
+import re
 import secrets
 
 from fastapi import FastAPI, Form, Header, HTTPException, Query
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from PIL import Image, ImageDraw
 
 from people import GROUPS, PEOPLE
 
@@ -108,17 +111,52 @@ def check(authorization):
         raise HTTPException(401)
 
 
+TEACHING = re.compile(r"assistent|stajyor|o'qituvchi|dotsent|professor|kafedra mudiri", re.I)
+COLORS = ["#5b5bd6", "#1f9d6b", "#d6408f", "#c77d12", "#2f80c2", "#8e4ec6"]
+
+
+def image_url(number: str) -> str | None:
+    """Haqiqiy HEMIS'dagidek turlicha: to'liq http manzil, nisbiy yo'l yoki rasm yo'q."""
+    tail = int(number) % 3
+    if tail == 0:
+        return None
+    path = f"/static/crop/{number}.jpg"
+    return f"http://mock-hemis.localhost:6190{path}" if tail == 1 else path
+
+
+@app.get("/static/crop/{number}.jpg")
+def photo(number: str):
+    p = PEOPLE.get(number)
+    if p is None:
+        raise HTTPException(404)
+    image = Image.new("RGB", (480, 600), COLORS[int(number) % len(COLORS)])
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((150, 120, 330, 300), fill="#f4e4d4")
+    draw.rounded_rectangle((90, 330, 390, 640), radius=120, fill="#f4e4d4")
+    out = io.BytesIO()
+    image.save(out, "JPEG")
+    return Response(out.getvalue(), media_type="image/jpeg")
+
+
 @app.get("/rest/v1/data/employee-list")
-def employees(search: str = "", authorization: str = Header("")):
+def employees(search: str = "", type: str = "all", authorization: str = Header("")):
     check(authorization)
     rows = []
     for p in PEOPLE.values():
         if search not in p["number"]:
             continue
         for n, job in enumerate(p["jobs"]):
-            department_id, department = p["department"] if n == 0 else (703, "Oliy matematika kafedrasi")
+            kind = "teacher" if TEACHING.search(job) else "employee"
+            if type not in ("all", kind):
+                continue
+            department_id, department = p["department"] if n == 0 else (
+                (702, "Axborot texnologiyalari kafedrasi") if p["number"] == "4004" else (703, "Oliy matematika kafedrasi")
+            )
+            picture = image_url(p["number"])
             rows.append({
-                "id": int(p["number"]) + 50000, "employee_id_number": int(p["number"]), "full_name": p["name"], "image_full": None,
+                "id": int(p["number"]) + 50000, "meta_id": int(p["number"]) * 10 + n, "employee_id_number": int(p["number"]),
+                "full_name": p["name"], "image": picture, "image_full": picture,
+                "employeeType": {"code": "12" if kind == "teacher" else "11", "name": "O'qituvchi" if kind == "teacher" else "Xodim"},
                 "department": {"id": department_id, "name": department, "parent": None,
                                "structureType": {"code": "12" if "kafedra" in department else "13",
                                                  "name": "Kafedra" if "kafedra" in department else "Bo'lim"}},

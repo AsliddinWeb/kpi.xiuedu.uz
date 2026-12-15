@@ -248,7 +248,7 @@ def serialize(db: Session, plan: WorkPlan, viewer: User) -> WorkPlanOut:
     return WorkPlanOut(
         id=plan.id, user_id=owner.id, user_full_name=owner.full_name, position=position.title if position else None,
         department=department.name if department else None, degree=owner.hemis_academic_degree_name,
-        rank=owner.hemis_academic_rank_name, picture_url=owner.hemis_image_url or owner.hemis_picture_url,
+        rank=owner.hemis_academic_rank_name, picture_url=owner.photo_url,
         employment=owner.hemis_positions or [], head_name=manager.full_name if manager else None,
         approver_role=people[approved.actor_id].role.value if approved else approver_roles(owner)[0].value,
         minimal_score=position.minimal_score if position else None,

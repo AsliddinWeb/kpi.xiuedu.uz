@@ -102,7 +102,7 @@ export default function EmployeesView({ employees, departments, viewer }: { empl
             {shown.slice(0, limit).map((e) => (
               <li key={e.id}>
                 <Link href={`/dashboard/employees/${e.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3 transition-colors hover:bg-surface-alt">
-                  <Avatar name={e.full_name} src={e.hemis_image_url ?? e.hemis_picture_url} size={38} />
+                  <Avatar name={e.full_name} src={e.photo_url} size={38} />
                   <span className="min-w-0 flex-1 basis-60">
                     <span className="block text-sm font-semibold text-text-1">{e.full_name}</span>
                     <span className="block text-xs text-text-2">

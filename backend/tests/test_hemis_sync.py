@@ -43,7 +43,11 @@ def hemis(monkeypatch):
     def fake(path, params, timeout):
         if state["error"]:
             raise hemis_rest.HemisRestError(state["error"])
-        return state["rows"] if path.endswith("employee-list") else state["lessons"]
+        if not path.endswith("employee-list"):
+            return state["lessons"]
+        # Haqiqiy HEMIS kabi: o'qituvchi lavozimlari "teacher", qolganlari "employee" ro'yxatida
+        teaching = params["type"] == "teacher"
+        return [r for r in state["rows"] if is_teaching_position(r["staffPosition"]["name"]) == teaching]
 
     monkeypatch.setattr(hemis_rest, "_get_all", fake)
     return state
@@ -111,7 +115,9 @@ def test_prorektor_who_teaches_gets_a_table(db_session, teacher, hemis):
     hemis["rows"] = [row("Prorektor", department="Rektorat"), row("Professor", form="Ichki o'rindoshlik")]
     hemis_rest.sync_user(db_session, teacher)
     assert teacher.is_teacher and template_track(db_session, teacher) == "titled" and teacher.role == UserRole.prorektor_oquv
-    assert teacher.hemis_staff_position_name == "Prorektor" and len(teacher.hemis_positions) == 2
+    # Profil o'qituvchilik qatoridan (asosiy ish joyi prorektorlik bo'lsa ham), rol esa ikkala lavozimdan
+    assert teacher.hemis_staff_position_name == "Professor" and teacher.hemis_department_name == "Pedagogika kafedrasi"
+    assert [p["kind"] for p in teacher.hemis_positions] == ["teacher", "employee"]
 
 
 def test_office_worker_gets_no_table_unless_teaching_subjects(db_session, teacher, hemis):

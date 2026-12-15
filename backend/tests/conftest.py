@@ -19,6 +19,7 @@ from app.models.department import Department
 from app.models.period_deadline import PeriodDeadline
 from app.models.position import Position
 from app.models.user import User, UserRole
+from app.services import photos
 from app.services.nizom_templates import ensure_templates
 from app.services.scoring import load_tree, recompute_kpi_result
 
@@ -34,6 +35,15 @@ PERIOD = current_academic_year()
 STRONG_PASSWORD = "Yulduz#Tog'-84-Daryo"
 
 _real_gensalt = bcrypt.gensalt
+
+
+@pytest.fixture(autouse=True)
+def no_photo_downloads(monkeypatch):
+    """Testlar internetga chiqmasin: rasm kerak bo'lgan test `_download`ni o'zi almashtiradi."""
+    def offline(url, timeout):
+        raise photos.PhotoError("testda tarmoq yo'q")
+
+    monkeypatch.setattr(photos, "_download", offline)
 
 
 @pytest.fixture(autouse=True)

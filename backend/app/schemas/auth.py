@@ -33,6 +33,7 @@ class UserOut(BaseModel):
     theme_preference: str
     sidebar_collapsed: bool
     last_login_at: datetime | None
+    photo_url: str | None
 
     # HEMIS OAuth (per-login sync)
     hemis_login: str | None
@@ -52,6 +53,8 @@ class UserOut(BaseModel):
     hemis_department_name: str | None
     hemis_rest_synced_at: datetime | None
     hemis_sync_error: str | None
+    # HEMIS'dagi barcha ish o'rinlari: [{position, department, form, rate, is_teaching, kind, active}]
+    hemis_positions: list[dict] | None
 
 
 class Capabilities(BaseModel):

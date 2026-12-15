@@ -155,7 +155,7 @@ def list_team(
             user_id=user.id, full_name=user.full_name,
             department=departments[user.department_id].name if user.department_id else None,
             position=positions[user.position_id].title if user.position_id else None,
-            picture_url=user.hemis_image_url or user.hemis_picture_url,
+            picture_url=user.photo_url,
             plan_id=plan.id if plan else None, status=plan.status.value if plan else None,
             percent=result.percent if result else 0, expected_score=result.expected_score if result else 0,
             teaching_hours=next(s.hours for s in result.sections if s.code == TEACHING) if result else 0,

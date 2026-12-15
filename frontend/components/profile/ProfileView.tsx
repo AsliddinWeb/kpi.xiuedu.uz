@@ -76,7 +76,7 @@ export default function ProfileView({ user }: { user: Me }) {
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
         <Card className="p-5">
           <div className="flex items-center gap-3.5">
-            <Avatar name={user.full_name} src={user.hemis_image_url ?? user.hemis_picture_url} size={56} />
+            <Avatar name={user.full_name} src={user.photo_url} size={56} />
             <div className="min-w-0">
               <p className="font-semibold leading-snug text-text-1">{user.full_name}</p>
               <p className="text-sm text-text-2">{tr(user.role)}</p>

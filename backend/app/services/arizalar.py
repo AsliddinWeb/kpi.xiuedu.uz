@@ -123,7 +123,7 @@ def serialize(db: Session, rows: list[Ariza]) -> list[ArizaOut]:
             user_id=owner.id, user_full_name=owner.full_name,
             user_department=departments[owner.department_id].name if owner.department_id in departments else None,
             user_position=positions[owner.position_id].title if owner.position_id in positions else owner.hemis_staff_position_name,
-            user_image=owner.hemis_image_url or owner.hemis_picture_url, user_track=owner.kpi_track,
+            user_image=owner.photo_url, user_track=owner.kpi_track,
             category_code=category.code, category_name=category.name, category_max=category.max_score,
             category_awarded=usage.by_category[category.id],
             indicator_id=indicator.id, indicator_number=indicator.number, indicator_name=indicator.name,

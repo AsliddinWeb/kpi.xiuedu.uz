@@ -50,6 +50,10 @@ HEMIS profilidan kelgan ma'lumotlar `users` jadvalidagi `hemis_*` ustunlarida sa
 | Rol, yo'nalish mas'ulligi, o'qituvchining rahbari | Tizim — HEMIS lavozimidan aniqlaydi (quyidagi jadval). Administrator qo'lda belgilasa, avtomatika tegmaydi |
 | Administrator va superadministrator | Faqat qo'lda. HEMIS lavozimi bu rolni hech qachon bermaydi |
 
+**O'qituvchi va xodim.** HEMIS'da bir odam ikki ro'yxatda bo'lishi mumkin: o'qituvchilar (`type=teacher`) va xodimlar (`type=employee`), masalan bo'lim boshlig'i va shu bilan birga dotsent. Ikkala ro'yxat ham olinadi. Kafedra, lavozim, ilmiy daraja, unvon va rasm **o'qituvchilik** qatoridan olinadi, hatto u o'rindoshlik bo'lsa ham. O'qituvchilik qatori bo'lmasa, asosiy ish joyidan olinadi. Rol esa barcha lavozimlar bo'yicha aniqlanadi. Xodim kartasida HEMIS'dagi barcha lavozimlar «O'qituvchi» va «Xodim» belgisi bilan ko'rinadi.
+
+**Rasm.** Server rasmni HEMIS'dan o'zi yuklab oladi va tizimda saqlaydi (`user_photos` jadvali). Rasm faqat HEMIS domenidan olinadi, 5 MB gacha bo'ladi va haqiqiy rasm ekani tekshiriladi. U 320×320 JPEG qilib qayta saqlanadi, shuning uchun ichidagi metama'lumot (EXIF) tushib qoladi. Brauzer rasmni `/api/v1/users/{id}/photo` orqali faqat tizimga kirgan holda oladi. HEMIS `http` yoki nisbiy manzil bersa ham, vaqtincha ishlamasa ham rasm ko'rinadi. Rasm manzili o'zgarmasa qayta yuklanmaydi.
+
 Darajasiz jadval faqat **assistent** va **stajyor o'qituvchi**ga beriladi, boshqa barcha o'qituvchilar darajali. Rol ahamiyatsiz: prorektor dars bersa, unga ham jadval biriktiriladi. Lavozim yil o'rtasida o'zgarsa, hujjatlar yangi jadvalning mos bandlariga ko'chadi.
 
 ### Rol lavozimdan qanday aniqlanadi

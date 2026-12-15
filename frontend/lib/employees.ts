@@ -26,6 +26,9 @@ export type Employee = {
   last_login_at: string | null;
   hemis_phone: string | null;
   hemis_picture_url: string | null;
+  /** Tizimda saqlangan HEMIS rasmi (/api/v1/users/{id}/photo) */
+  photo_url: string | null;
+  hemis_positions: { position: string | null; department: string | null; form: string | null; rate: string | null; kind?: "teacher" | "employee"; active?: boolean }[] | null;
   hemis_last_synced_at: string | null;
   hemis_employee_id_number: string | null;
   hemis_image_url: string | null;

@@ -24,7 +24,9 @@ GROUPS = {
     ],
     "Yo'nalish mas'ullari: xulosa berib, sifat bo'limiga o'tkazadi yoki qaytaradi": [
         person("4005", "RASHIDOVA DILNOZA", (711, "O'quv-uslubiy boshqarma"), ["Bo'lim boshlig'i"]),
-        person("4004", "YUSUPOV SARDOR", (712, "Ilmiy ishlar bo'limi"), ["Bo'lim boshlig'i"]),
+        # Ham xodim (bo'lim boshlig'i), ham o'qituvchi: profil o'qituvchilik qatoridan olinishi kerak
+        person("4004", "YUSUPOV SARDOR", (712, "Ilmiy ishlar bo'limi"), ["Bo'lim boshlig'i", "Dotsent"],
+               "Falsafa doktori (PhD)", "Dotsent", ["Tadqiqot metodologiyasi"]),
         person("4006", "TOJIBOYEV FARRUX", (713, "Ma'naviy-ma'rifiy ishlar bo'limi"), ["Bo'lim boshlig'i"]),
         person("4007", "ABDULLAYEVA NILUFAR", (714, "Xalqaro hamkorlik bo'limi"), ["Bo'lim boshlig'i"]),
     ],

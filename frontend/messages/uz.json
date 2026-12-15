@@ -983,7 +983,11 @@
     "roleAuto": "Avtomatik, HEMIS lavozimidan ({role})",
     "roleAutoPlain": "Avtomatik, HEMIS lavozimidan",
     "newEmployeeHint": "O'qituvchilarni qo'lda qo'shish shart emas: HEMIS orqali birinchi kirganda o'zi paydo bo'ladi. Bu oyna HEMIS'da yo'q odam uchun",
-    "pickFile": "Excel fayl (.xlsx)"
+    "pickFile": "Excel fayl (.xlsx)",
+    "hemisJobs": "HEMIS'dagi lavozimlari",
+    "hemisJobsHint": "Kafedra, lavozim va daraja o'qituvchilik lavozimidan olinadi. Rol barcha lavozimlar bo'yicha aniqlanadi",
+    "jobTeacher": "O'qituvchi",
+    "jobStaff": "Xodim"
   },
   "profile": {
     "heading": "Mening profilim",

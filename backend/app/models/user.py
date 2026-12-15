@@ -107,6 +107,12 @@ class User(Base):
     # Asosiy ishidan tashqari barcha lavozimlari: [{position, department, form, rate, is_teaching}]
     hemis_positions: Mapped[list | None] = mapped_column(JSON, nullable=True)
     hemis_sync_error: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    # Tizimda saqlangan rasm nusxasining xeshi (user_photos): o'zgarsa brauzer keshi yangilanadi
+    photo_version: Mapped[str | None] = mapped_column(String(16), nullable=True)
+
+    @property
+    def photo_url(self) -> str | None:
+        return f"/api/v1/users/{self.id}/photo?v={self.photo_version}" if self.photo_version else None
 
     # Kirish xavfsizligi
     failed_login_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

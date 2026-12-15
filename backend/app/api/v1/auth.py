@@ -50,6 +50,7 @@ from app.services.hemis_oauth import (
 )
 from app.services.duties import has_duty
 from app.services.hemis_rest import try_sync_user
+from app.services.photos import refresh_photo
 from app.services.teacher import assign_template
 
 logger = logging.getLogger(__name__)
@@ -297,6 +298,7 @@ def hemis_callback(
 
     # Har kirishda lavozim, kafedra, daraja va fanlar HEMIS'dan yangilanadi; toifa va jadval shundan kelib chiqadi.
     if not try_sync_user(db, user, timeout=6):
+        refresh_photo(db, user, [user.hemis_image_url, user.hemis_picture_url], timeout=5)
         assign_template(db, user)
     elif not has_duty(db, user):
         user_id = user.id

@@ -64,7 +64,7 @@ export default function EmployeeView({ employee: e, employees, departments, view
     <div className="space-y-5">
       <Card>
         <div className="flex flex-wrap items-center gap-4 p-5">
-          <Avatar name={e.full_name} src={e.hemis_image_url ?? e.hemis_picture_url} size={64} />
+          <Avatar name={e.full_name} src={e.photo_url} size={64} />
           <div className="min-w-0 flex-1 basis-64">
             <h1 className="text-lg font-bold text-text-1 lg:text-xl">{e.full_name}</h1>
             <div className="mt-2 flex flex-wrap gap-1.5">
@@ -86,6 +86,21 @@ export default function EmployeeView({ employee: e, employees, departments, view
             <div key={label}><dt className="text-xs text-text-3">{label}</dt><dd className="mt-0.5 break-words text-text-1">{value}</dd></div>
           ))}
         </dl>
+        {(e.hemis_positions?.length ?? 0) > 1 && (
+          <div className="border-t border-border p-5">
+            <h2 className="text-sm font-bold text-text-1">{t("hemisJobs")}</h2>
+            <p className="mt-0.5 text-xs text-text-2">{t("hemisJobsHint")}</p>
+            <ul className="mt-3 space-y-2">
+              {e.hemis_positions!.map((job, i) => (
+                <li key={i} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-sm border border-border px-3.5 py-2.5 text-sm">
+                  <Pill tone={job.kind === "teacher" ? "accent" : "neutral"}>{t(job.kind === "teacher" ? "jobTeacher" : "jobStaff")}</Pill>
+                  <span className="font-semibold text-text-1">{job.position}</span>
+                  <span className="min-w-0 text-text-2">{[job.department, job.form, job.rate].filter(Boolean).join(" · ")}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </Card>
 
       {viewer.isAdmin && (

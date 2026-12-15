@@ -17,6 +17,7 @@ from app.models.user import AcademicDegree, User
 from app.models.work_plan import WorkPlan, WorkPlanStatus
 from app.services.audit import log_action
 from app.services.duties import sync_duties
+from app.services.photos import refresh_photo
 from app.services.teacher import assign_template, is_teaching_position, normalize_title, person_name
 
 logger = logging.getLogger(__name__)
@@ -74,11 +75,38 @@ def _get_all(path: str, params: dict[str, Any], timeout: float) -> list[dict[str
     return items
 
 
+TEACHER, STAFF = "teacher", "employee"
+
+
 def fetch_employee_rows(employee_id_number: str, timeout: float = 10) -> list[dict[str, Any]]:
-    """Xodimning barcha ish o'rinlari. HEMIS har bir lavozim uchun alohida qator qaytaradi."""
-    rows = _get_all("/v1/data/employee-list", {"type": "all", "search": employee_id_number}, timeout)
-    # `search` o'xshashlik bo'yicha ham topadi, shuning uchun faqat aynan mos raqam olinadi.
-    return [r for r in rows if str(r.get("employee_id_number")) == str(employee_id_number)]
+    """Xodimning barcha ish o'rinlari. HEMIS har bir lavozim uchun alohida qator qaytaradi, bir odam
+    ham o'qituvchi, ham xodim (masalan bo'lim boshlig'i) bo'lishi mumkin. Qaysi qator qaysi ro'yxatdan
+    kelgani `_kind`da saqlanadi: profil ma'lumoti o'qituvchilik qatoridan olinadi."""
+    rows: list[dict[str, Any]] = []
+    seen: set[tuple] = set()
+    for kind in (TEACHER, STAFF):
+        for row in _get_all("/v1/data/employee-list", {"type": kind, "search": employee_id_number}, timeout):
+            # `search` o'xshashlik bo'yicha ham topadi, shuning uchun faqat aynan mos raqam olinadi.
+            if str(row.get("employee_id_number")) != str(employee_id_number):
+                continue
+            key = (row.get("meta_id") or row.get("id"), _classifier_name(row.get("staffPosition")), _department_name(row))
+            if key in seen:
+                continue
+            seen.add(key)
+            rows.append({**row, "_kind": kind})
+    return rows
+
+
+def _department_name(row: dict[str, Any]) -> str | None:
+    department = row.get("department")
+    return normalize_title(department.get("name")) if isinstance(department, dict) and department.get("name") else None
+
+
+def is_teacher_row(row: dict[str, Any]) -> bool:
+    if row.get("_kind") == TEACHER:
+        return True
+    kind = (_classifier_name(row.get("employeeType")) or "").lower()
+    return "o'qituvchi" in kind or "teacher" in kind or "преподав" in kind
 
 
 def fetch_teaching_subjects(hemis_employee_id: str, education_year: int, timeout: float = 10) -> list[dict[str, Any]]:
@@ -110,10 +138,11 @@ def _is_active_row(row: dict[str, Any]) -> bool:
 
 
 def _main_row(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """Asosiy ish joyi; topilmasa birinchi faol qator."""
-    def rank(row: dict[str, Any]) -> tuple[bool, bool]:
+    """Profil ma'lumoti olinadigan qator: avval faol o'qituvchilik qatori (KPI o'qituvchi faoliyatini
+    baholaydi), keyin asosiy ish joyi, keyin birinchi faol qator."""
+    def rank(row: dict[str, Any]) -> tuple[bool, bool, bool]:
         form = (_classifier_name(row.get("employmentForm")) or "").lower()
-        return (not _is_active_row(row), "asosiy" not in form)
+        return (not _is_active_row(row), not is_teacher_row(row), "asosiy" not in form)
 
     return sorted(rows, key=rank)[0]
 
@@ -193,7 +222,10 @@ def apply_employee_rows(db: Session, user: User, rows: list[dict[str, Any]]) -> 
         user.hemis_id = str(main["id"])
     if main.get("full_name"):
         user.full_name = person_name(str(main["full_name"]))
-    user.hemis_image_url = main.get("image_full") or main.get("image") or user.hemis_image_url
+    # Rasm odamga tegishli, lekin ba'zi qatorlarda bo'sh keladi: avval asosiy qatordan, keyin boshqalaridan.
+    user.hemis_image_url = next(
+        (str(r.get(f)) for r in [main, *rows] for f in ("image_full", "image") if r.get(f)), user.hemis_image_url
+    )
     user.hemis_academic_degree_name = _classifier_name(main.get("academicDegree"))
     user.hemis_academic_rank_name = _classifier_name(main.get("academicRank"))
     user.hemis_staff_position_name = _classifier_name(main.get("staffPosition"))
@@ -216,7 +248,8 @@ def apply_employee_rows(db: Session, user: User, rows: list[dict[str, Any]]) -> 
             "department": normalize_title(row_department.get("name")) or None,
             "form": _classifier_name(row.get("employmentForm")),
             "rate": _classifier_name(row.get("employmentStaff")),
-            "is_teaching": is_teaching_position(title),
+            "is_teaching": is_teaching_position(title) or is_teacher_row(row),
+            "kind": TEACHER if is_teacher_row(row) else STAFF,
             "active": _is_active_row(row),
         })
     user.hemis_positions = positions
@@ -274,6 +307,7 @@ def sync_user(db: Session, user: User, *, timeout: float = 10, actor_id: int | N
             refresh_plan_hours(db, user, period, timeout)
         except HemisRestError as exc:  # soatlar ikkinchi darajali: profil yangilanishini to'xtatmaydi
             logger.warning("HEMIS yuklamasi olinmadi (user=%s): %s", user.id, exc)
+    refresh_photo(db, user, [user.hemis_image_url, user.hemis_picture_url], timeout=min(timeout, 8))
     user.hemis_rest_synced_at = datetime.now(timezone.utc)
     user.hemis_sync_error = None
     db.flush()

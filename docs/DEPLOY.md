@@ -85,6 +85,8 @@ muhim: **avval migratsiyani qo'llang, keyin yangi kodni ishga tushiring** —
 aks holda yangi kod eski (hali migratsiya qilinmagan) sxema bilan bir necha
 soniya ishlab, xato berishi mumkin.
 
+Bu qadamlarni `./ops/deploy.sh` o'zi bajaradi (9-bo'lim); quyidagisi qo'lda qilish uchun.
+
 ```bash
 git pull
 docker compose -f docker-compose.prod.yml build backend
@@ -106,8 +108,9 @@ o'zgaradi. Shu sababli birinchi yangilashda:
 ./ops/backup.sh      # avval zaxira: 0025 eski tekshiruvchi jadvallarini o'chiradi
 git pull
 docker compose -f docker-compose.prod.yml build backend
-# eski fayllar egasini yangi "app" foydalanuvchisiga o'tkazish
-docker compose -f docker-compose.prod.yml run --rm --user root --cap-add CHOWN --cap-add DAC_OVERRIDE backend chown -R app /data
+# eski fayllar egasini yangi "app" foydalanuvchisiga o'tkazish (kpixiueduuz - loyiha nomi,
+# `docker volume ls | grep _data` bilan tekshiring; eski docker compose `run --cap-add`ni bilmaydi)
+docker run --rm --user root -v kpixiueduuz_exports_data:/data/exports -v kpixiueduuz_ariza_files_data:/data/ariza-files -v kpixiueduuz_company_logo_data:/data/company-logo kpixiueduuz-backend chown -R app /data
 docker compose -f docker-compose.prod.yml run --rm backend alembic upgrade head
 docker compose -f docker-compose.prod.yml up -d --build
 ```
@@ -167,30 +170,47 @@ Nusxalarda shaxsiy ma'lumotlar bor: ularni serverdan tashqarida, shifrlangan joy
 
 ## 9. Yangilash (keyingi deploy'lar)
 
-Kodda o'zgarish bo'lganda (yangi funksiya, bug-fix, migratsiya) har safar shu
-ketma-ketlikda bajaring — tartib muhim, **avval migratsiya, keyin qayta
-qurish** (bo'lim 5dagi bilan bir xil, ushbu bo'lim tezkor eslatma sifatida):
+Hamma qadamlar bitta skriptda. Server papkasida:
 
 ```bash
 cd ~/xiu/kpi.xiuedu.uz
-git pull
-docker compose -f docker-compose.prod.yml build backend
-docker compose -f docker-compose.prod.yml run --rm backend alembic upgrade head
+./ops/deploy.sh
+```
+
+Skript tartib bilan:
+
+1. `.env`ni tekshiradi: takror yozilgan qator, bo'sh majburiy sozlama, qisqa `JWT_SECRET` (32 belgidan kam)
+   yoki `SUPER_ADMIN_PASSWORD` (12 belgidan kam), `https://` bo'lmagan manzil. Sirlar ekranga chiqmaydi.
+   Kamchilik bo'lsa hech narsaga tegmasdan to'xtaydi. Faqat tekshirish: `./ops/deploy.sh --check`.
+2. Zaxira oladi (`ops/backup.sh`).
+3. `git pull --ff-only` bilan kodni oladi va yangi commitlarni ko'rsatadi.
+4. Backend image'ni quradi.
+5. Fayl papkalariga yozish mumkinligini tekshiradi, kerak bo'lsa egasini tuzatadi.
+6. Migratsiyani qo'llaydi (**avval migratsiya, keyin yangi kod**).
+7. Hamma xizmatni qayta quradi va ishga tushiradi.
+8. `/health` javobini kutadi va qayta-qayta o'chib yonayotgan konteyner yo'qligini tekshiradi.
+
+Biror qadam xato bersa skript shu yerda to'xtaydi va sababini yozadi.
+
+**HEMIS'dan hammani yangilash.** Lavozim, fanlar va rasmlar har kirishda va har kecha 03:00 da o'zi yangilanadi.
+Darhol kerak bo'lsa (masalan, HEMIS bilan ishlash qoidasi o'zgargan yangilanishdan keyin):
+
+```bash
+./ops/deploy.sh --hemis-sync
+```
+
+### Orqaga qaytarish
+
+Yangi versiya ishlamasa, oxirgi zaxiraga va oldingi commitga qayting:
+
+```bash
+git log --oneline -5                      # oldingi commitni toping
+git checkout <oldingi-commit>
+./ops/restore.sh backups/<eng-yangi>.sql.gz
 docker compose -f docker-compose.prod.yml up -d --build
 ```
 
-Tekshirish (barcha konteynerlar sog'lom holatda ishga tushganini ko'rish):
-
-```bash
-docker compose -f docker-compose.prod.yml ps
-curl -s http://localhost:6100/health
-```
-
-**Eslatma**: agar faqat migratsiya faylida (`backend/alembic/versions/`)
-xatolik topilib, kodning boshqa joyi o'zgarmagan bo'lsa ham, baribir yuqoridagi
-to'liq ketma-ketlikni bajaring — `build backend` qadami hech qachon
-o'tkazib yuborilmasin, aks holda `run --rm backend alembic ...` eski
-(git pull'dan oldingi) image bilan ishlaydi.
+Keyin `git checkout main` bilan asosiy branchga qayting va muammo tuzatilgach `./ops/deploy.sh`ni qayta ishga tushiring.
 
 ## 10. Xavfsizlik bo'yicha eslatmalar
 
