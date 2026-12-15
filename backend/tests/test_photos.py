@@ -113,3 +113,39 @@ def test_sync_takes_teacher_row_and_downloads_its_photo(db_session, seed_users, 
     assert user.academic_degree.value == "dotsent"
     assert {p["kind"] for p in user.hemis_positions} == {"teacher", "employee"}
     assert served == ["https://student.xiuedu.uz/static/crop/12345.jpg"] and user.photo_version
+
+
+def test_crop_is_tried_before_missing_original(db_session, seed_users, monkeypatch):
+    """Haqiqiy HEMIS: image_full (/static/uploads) 404, image (/static/crop 320px) ishlaydi."""
+    user = seed_users["employee"]
+    user.hemis_employee_id_number = "12345"
+    user.hemis_picture_url = "https://hemis.xiuedu.uz/static/crop/2/4/120_120_90_1.jpg"
+    tried = []
+
+    def fake_download(url, timeout):
+        tried.append(url)
+        if "/uploads/" in url:
+            raise photos.PhotoError("HTTP 404")
+        return picture()
+
+    teaching = row("Dotsent", image="https://hemis.xiuedu.uz/static/crop/2/4/320__90_1.jpg",
+                   image_full="https://hemis.xiuedu.uz/static/uploads/pi/4/7/x.jpg")
+    monkeypatch.setattr(photos, "_download", fake_download)
+    monkeypatch.setattr(hemis_rest, "_get_all", lambda path, params, timeout: [teaching] if params.get("type") == "teacher" else [])
+    hemis_rest.sync_user(db_session, user)
+    assert tried == ["https://hemis.xiuedu.uz/static/crop/2/4/320__90_1.jpg"]
+    assert user.photo_version and user.hemis_image_url.endswith("320__90_1.jpg")
+
+    # kesilgan nusxa ham yo'qolsa: asl fayl, keyin profil rasmi sinaladi
+    tried.clear()
+    def only_profile_picture(url, timeout):
+        tried.append(url)
+        if "120_120" not in url:
+            raise photos.PhotoError("HTTP 404")
+        return picture()
+
+    monkeypatch.setattr(photos, "_download", only_profile_picture)
+    teaching["image"] = "https://hemis.xiuedu.uz/static/crop/2/4/320__90_2.jpg"
+    hemis_rest.sync_user(db_session, user)
+    assert [u.rsplit("/", 1)[1] for u in tried] == ["320__90_2.jpg", "x.jpg", "120_120_90_1.jpg"]
+

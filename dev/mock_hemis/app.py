@@ -120,11 +120,11 @@ def image_url(number: str) -> str | None:
     tail = int(number) % 3
     if tail == 0:
         return None
-    path = f"/static/crop/{number}.jpg"
+    path = f"/static/crop/320__90_{number}.jpg"
     return f"http://mock-hemis.localhost:6190{path}" if tail == 1 else path
 
 
-@app.get("/static/crop/{number}.jpg")
+@app.get("/static/crop/320__90_{number}.jpg")
 def photo(number: str):
     p = PEOPLE.get(number)
     if p is None:
@@ -155,7 +155,9 @@ def employees(search: str = "", type: str = "all", authorization: str = Header("
             picture = image_url(p["number"])
             rows.append({
                 "id": int(p["number"]) + 50000, "meta_id": int(p["number"]) * 10 + n, "employee_id_number": int(p["number"]),
-                "full_name": p["name"], "image": picture, "image_full": picture,
+                # Haqiqiy HEMIS kabi: asl fayl (image_full) 404, kesilgan nusxa (image) ishlaydi
+                "full_name": p["name"], "image": picture,
+                "image_full": picture and picture.replace(f"/static/crop/320__90_{p['number']}", f"/static/uploads/pi/{p['number']}"),
                 "employeeType": {"code": "12" if kind == "teacher" else "11", "name": "O'qituvchi" if kind == "teacher" else "Xodim"},
                 "department": {"id": department_id, "name": department, "parent": None,
                                "structureType": {"code": "12" if "kafedra" in department else "13",

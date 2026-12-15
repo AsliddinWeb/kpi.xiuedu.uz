@@ -97,6 +97,15 @@ def fetch_employee_rows(employee_id_number: str, timeout: float = 10) -> list[di
     return rows
 
 
+# `image` - HEMIS o'zi kesgan 320px nusxa (/static/crop/...), doim mavjud. `image_full` - asl yuklangan
+# fayl (/static/uploads/...), HEMIS serverida ko'pincha 404 qaytaradi. Shuning uchun avval `image`.
+PHOTO_FIELDS = ("image", "image_full")
+
+
+def photo_candidates(rows: list[dict[str, Any]]) -> list[str]:
+    return list(dict.fromkeys(str(r[f]) for r in rows for f in PHOTO_FIELDS if r.get(f)))
+
+
 def _department_name(row: dict[str, Any]) -> str | None:
     department = row.get("department")
     return normalize_title(department.get("name")) if isinstance(department, dict) and department.get("name") else None
@@ -223,9 +232,7 @@ def apply_employee_rows(db: Session, user: User, rows: list[dict[str, Any]]) -> 
     if main.get("full_name"):
         user.full_name = person_name(str(main["full_name"]))
     # Rasm odamga tegishli, lekin ba'zi qatorlarda bo'sh keladi: avval asosiy qatordan, keyin boshqalaridan.
-    user.hemis_image_url = next(
-        (str(r.get(f)) for r in [main, *rows] for f in ("image_full", "image") if r.get(f)), user.hemis_image_url
-    )
+    user.hemis_image_url = next(iter(photo_candidates([main, *rows])), user.hemis_image_url)
     user.hemis_academic_degree_name = _classifier_name(main.get("academicDegree"))
     user.hemis_academic_rank_name = _classifier_name(main.get("academicRank"))
     user.hemis_staff_position_name = _classifier_name(main.get("staffPosition"))
@@ -307,7 +314,8 @@ def sync_user(db: Session, user: User, *, timeout: float = 10, actor_id: int | N
             refresh_plan_hours(db, user, period, timeout)
         except HemisRestError as exc:  # soatlar ikkinchi darajali: profil yangilanishini to'xtatmaydi
             logger.warning("HEMIS yuklamasi olinmadi (user=%s): %s", user.id, exc)
-    refresh_photo(db, user, [user.hemis_image_url, user.hemis_picture_url], timeout=min(timeout, 8))
+    # Ishlamagani tashlab ketiladi; oxirgi zaxira - HEMIS'ga kirishdagi profil rasmi (120px)
+    refresh_photo(db, user, [*photo_candidates([_main_row(rows), *rows]), user.hemis_picture_url], timeout=min(timeout, 8))
     user.hemis_rest_synced_at = datetime.now(timezone.utc)
     user.hemis_sync_error = None
     db.flush()
