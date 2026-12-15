@@ -1,7 +1,7 @@
 import enum
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, String
+from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, String
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy import func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -23,6 +23,7 @@ class UserRole(str, enum.Enum):
     super_admin = "super_admin"
     admin = "admin"
     manager = "manager"
+    quality_control = "quality_control"
     employee = "employee"
     rector = "rector"
     prorektor_birinchi = "prorektor_birinchi"
@@ -48,6 +49,8 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     full_name: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[UserRole] = mapped_column(SAEnum(UserRole, name="user_role"), nullable=False)
+    # True - rolni administrator qo'lda belgilagan, HEMIS lavozimi uni o'zgartirmaydi (services/duties.py).
+    role_locked: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     department_id: Mapped[int | None] = mapped_column(ForeignKey("departments.id"), nullable=True)
     position_id: Mapped[int | None] = mapped_column(ForeignKey("positions.id"), nullable=True)
     manager_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
@@ -55,6 +58,12 @@ class User(Base):
     academic_degree: Mapped[AcademicDegree] = mapped_column(
         SAEnum(AcademicDegree, name="academic_degree"), default=AcademicDegree.none, nullable=False
     )
+    # Nizom 3.2 jadvali: "titled" / "untitled". HEMIS lavozimidan avtomatik aniqlanadi;
+    # track_locked=True bo'lsa administrator qo'lda belgilagan va avtomatika tegmaydi.
+    kpi_track: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    track_locked: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # Dars beradimi (rolidan qat'i nazar: prorektor ham dars berishi mumkin).
+    is_teacher: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     bonus_fund_override: Mapped[float | None] = mapped_column(Float, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     is_restricted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
@@ -94,6 +103,19 @@ class User(Base):
     hemis_employment_status_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     hemis_department_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     hemis_rest_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    # Asosiy ishidan tashqari barcha lavozimlari: [{position, department, form, rate, is_teaching}]
+    hemis_positions: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    hemis_sync_error: Mapped[str | None] = mapped_column(String(300), nullable=True)
+
+    # Kirish xavfsizligi
+    failed_login_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    password_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    must_change_password: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    totp_secret_enc: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    totp_last_step: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 

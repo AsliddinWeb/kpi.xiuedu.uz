@@ -1,0 +1,37 @@
+"""Nizom jadvallari hujjatdagi raqamlarga mosligi."""
+
+import pytest
+
+from app.nizom.definition import LEADER_SLOTS, TABLES
+
+EXPECTED = {
+    "titled": {"methodical": 36, "international": 10, "science": 34, "social": 20, "leadership": 10},
+    "untitled": {"methodical": 36, "international": 8, "science": 34, "social": 22, "leadership": 10},
+}
+
+
+@pytest.mark.parametrize("track", ["titled", "untitled"])
+def test_category_totals(track):
+    table = TABLES[track]
+    assert {c.code: c.max_score for c in table.categories} == EXPECTED[track]
+    assert sum(c.max_score for c in table.categories if not c.is_bonus) == 100
+    for category in table.categories:
+        assert round(sum(i.max_score for i in category.indicators), 2) == category.max_score
+        for indicator in category.indicators:
+            if indicator.sub_items:
+                assert sum(s.max_score for s in indicator.sub_items) >= indicator.max_score
+
+
+def test_leadership_is_four_times_2_5():
+    for table in TABLES.values():
+        bonus = next(c for c in table.categories if c.is_bonus)
+        (indicator,) = bonus.indicators
+        assert [s.max_score for s in indicator.sub_items] == [2.5] * 4
+        assert {s.key for s in indicator.sub_items} == set(LEADER_SLOTS.values())
+
+
+def test_keys_are_unique_inside_a_table():
+    for table in TABLES.values():
+        keys = [i.key for c in table.categories for i in c.indicators]
+        subs = [s.key for c in table.categories for i in c.indicators for s in i.sub_items]
+        assert len(keys) == len(set(keys)) and len(subs) == len(set(subs))

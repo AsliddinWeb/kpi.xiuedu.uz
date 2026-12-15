@@ -4,8 +4,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import OVERSIGHT_ROLES, get_current_user, require_role
+from app.api.deps import MONITOR_ROLES, get_current_user, require_role
 from app.core.i18n import get_locale, t
+from app.core.periods import current_academic_year
 from app.db.session import get_db
 from app.models.incentive import Incentive, IncentiveStatus, IncentiveType
 from app.models.kpi_result import KpiResult
@@ -13,6 +14,7 @@ from app.models.position import Position
 from app.models.user import User
 from app.schemas.governance import IncentiveCreate, IncentiveOut, IncentiveRecommendationOut, IncentiveRevoke
 from app.services.audit import log_action
+from app.services.notifications import notify
 from app.services.governance import INCENTIVE_THRESHOLD_RATIO
 
 router = APIRouter(prefix="/incentives", tags=["incentives"])
@@ -47,10 +49,10 @@ def list_incentives(
     locale = get_locale(request)
     query = select(Incentive)
     if user_id is not None:
-        if current_user.id != user_id and current_user.role not in OVERSIGHT_ROLES:
+        if current_user.id != user_id and current_user.role not in MONITOR_ROLES:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=t("not_enough_permissions", locale))
         query = query.where(Incentive.user_id == user_id)
-    elif current_user.role not in OVERSIGHT_ROLES:
+    elif current_user.role not in MONITOR_ROLES:
         query = query.where(Incentive.user_id == current_user.id)
 
     incentives = db.scalars(query.order_by(Incentive.decided_at.desc())).all()
@@ -59,11 +61,12 @@ def list_incentives(
 
 @router.get("/recommendations", response_model=list[IncentiveRecommendationOut])
 def recommend_incentives(
-    period: str,
+    period: str | None = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_role(*OVERSIGHT_ROLES)),
+    current_user: User = Depends(require_role(*MONITOR_ROLES)),
 ) -> list[IncentiveRecommendationOut]:
     """Nizom 4.3: users whose score is >= 150% of their position's minimal_score and who have no active incentive yet."""
+    period = period or current_academic_year()
     rewarded = set(
         db.scalars(
             select(Incentive.user_id).where(Incentive.period == period, Incentive.status == IncentiveStatus.active)
@@ -120,6 +123,7 @@ def create_incentive(
     db.add(incentive)
     db.flush()
 
+    notify(db, [incentive.user_id], "incentive_given", {"title": incentive.title}, "/dashboard/governance?tab=incentives")
     log_action(db, current_user.id, "create", "incentive", incentive.id)
     db.commit()
     db.refresh(incentive)
@@ -145,6 +149,10 @@ def revoke_incentive(
     incentive.revoked_reason = payload.revoked_reason
     incentive.revoked_at = datetime.now(timezone.utc)
 
+    notify(
+        db, [incentive.user_id], "incentive_revoked", {"title": incentive.title, "comment": payload.revoked_reason},
+        "/dashboard/governance?tab=incentives",
+    )
     log_action(db, current_user.id, "revoke", "incentive", incentive.id)
     db.commit()
     db.refresh(incentive)

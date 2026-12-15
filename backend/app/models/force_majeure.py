@@ -15,6 +15,7 @@ class ForceMajeureCategory(str, enum.Enum):
     government_restriction = "government_restriction"
     system_outage = "system_outage"
     utility_outage = "utility_outage"
+    international_restriction = "international_restriction"
     health_emergency = "health_emergency"
     other = "other"
 
@@ -23,6 +24,7 @@ class ForceMajeureStatus(str, enum.Enum):
     pending = "pending"
     acknowledged = "acknowledged"
     resolved = "resolved"
+    rejected = "rejected"
 
 
 class ForceMajeureDeclaration(Base):
@@ -45,4 +47,8 @@ class ForceMajeureDeclaration(Base):
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     event_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    expected_end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    document_path: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    document_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    decision_comment: Mapped[str | None] = mapped_column(Text, nullable=True)
     late_notice: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

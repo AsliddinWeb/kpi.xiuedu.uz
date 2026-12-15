@@ -1,31 +1,29 @@
 "use client";
 
-import { IconCheck } from "@tabler/icons-react";
-import { useLocale, useTranslations } from "next-intl";
+import { IconCheck } from "@/components/icons";
+import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import AdminStep from "@/components/setup/AdminStep";
 import CompanyStep from "@/components/setup/CompanyStep";
 import DepartmentsStep, { type DepartmentDraft } from "@/components/setup/DepartmentsStep";
-import PeriodStep, { type PeriodType } from "@/components/setup/PeriodStep";
+import { api, ApiError } from "@/lib/client";
 
 type WizardState = {
   companyName: string;
   industryLabel: string;
   logoUrl: string;
   departments: DepartmentDraft[];
-  periodType: PeriodType;
   createAdmin: boolean;
   adminEmail: string;
   adminPassword: string;
   adminFullName: string;
 };
 
-const STEPS = ["company", "departments", "period", "admin"] as const;
+const STEPS = ["company", "departments", "admin"] as const;
 
 export default function SetupWizard() {
   const router = useRouter();
-  const locale = useLocale();
   const t = useTranslations("setup");
   const [step, setStep] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -35,7 +33,6 @@ export default function SetupWizard() {
     industryLabel: "",
     logoUrl: "",
     departments: [{ name: "", positions: [""] }],
-    periodType: "monthly",
     createAdmin: false,
     adminEmail: "",
     adminPassword: "",
@@ -60,7 +57,7 @@ export default function SetupWizard() {
         company_name: data.companyName.trim(),
         industry_label: data.industryLabel.trim() || null,
         logo_url: data.logoUrl.trim() || null,
-        default_period_type: data.periodType,
+        default_period_type: "yearly",
         departments: data.departments
           .filter((d) => d.name.trim().length > 0)
           .map((d) => ({
@@ -76,22 +73,11 @@ export default function SetupWizard() {
           : null,
       };
 
-      const res = await fetch("/api/v1/setup/complete", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Accept-Language": locale },
-        credentials: "include",
-        body: JSON.stringify(payload),
-      });
-
-      if (!res.ok) {
-        const body = await res.json().catch(() => null);
-        setError(body?.detail ?? t("genericError"));
-        return;
-      }
-
+      await api("/setup/complete", { method: "POST", json: payload });
       router.push("/dashboard");
       router.refresh();
-    } finally {
+    } catch (err) {
+      setError((err instanceof ApiError && err.message) || t("genericError"));
       setSubmitting(false);
     }
   }
@@ -120,7 +106,7 @@ export default function SetupWizard() {
                         : "border border-border bg-surface text-text-3",
                   ].join(" ")}
                 >
-                  {completed ? <IconCheck size={15} stroke={2.5} /> : i + 1}
+                  {completed ? <IconCheck size={15} /> : i + 1}
                 </div>
                 <span
                   className={`whitespace-nowrap text-[11px] font-medium ${current ? "text-text-1" : "text-text-3"}`}
@@ -137,7 +123,6 @@ export default function SetupWizard() {
       </div>
 
       <div className="relative animate-fade-up overflow-hidden rounded-xl border border-border bg-surface p-6 shadow-soft [animation-delay:150ms]">
-        <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-accent via-[#8b93f5] to-accent" />
         {error && (
           <p className="mb-4 rounded-lg border border-danger-soft bg-danger-soft px-3 py-2.5 text-sm text-danger">
             {error}
@@ -147,8 +132,7 @@ export default function SetupWizard() {
         <div key={step} className="animate-fade-up">
           {step === 0 && <CompanyStep data={data} onChange={update} />}
           {step === 1 && <DepartmentsStep data={data} onChange={update} />}
-          {step === 2 && <PeriodStep data={data} onChange={update} />}
-          {step === 3 && <AdminStep data={data} onChange={update} />}
+          {step === 2 && <AdminStep data={data} onChange={update} />}
         </div>
 
         <div className="mt-6 flex items-center justify-between border-t border-border pt-5">

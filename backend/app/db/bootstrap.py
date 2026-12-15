@@ -7,6 +7,7 @@ from app.core.config import settings
 from app.core.security import hash_password
 from app.db.base import SessionLocal
 from app.models.user import User, UserRole
+from app.services.teacher import refresh_all_assignments
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +44,7 @@ def bootstrap_super_admin() -> None:
             password_hash=hash_password(settings.super_admin_password),
             full_name="Super Admin",
             role=UserRole.super_admin,
+            must_change_password=settings.is_production,
         )
         db.add(user)
         db.commit()
@@ -55,5 +57,21 @@ def bootstrap_super_admin() -> None:
     except IntegrityError:
         db.rollback()
         logger.info("bootstrap_super_admin: another worker already created the bootstrap admin, skipping.")
+    finally:
+        db.close()
+
+
+def bootstrap_nizom_templates() -> None:
+    """Joriy o'quv yili uchun Nizomning ikkala jadvali va o'qituvchilarga biriktirish. Takror ishga tushsa o'zgartirmaydi."""
+    db = SessionLocal()
+    try:
+        refresh_all_assignments(db)
+        db.commit()
+    except (ProgrammingError, OperationalError):
+        db.rollback()
+        logger.warning("bootstrap_nizom_templates: baza migratsiyasi to'liq emas (alembic upgrade head), o'tkazib yuborildi.")
+    except IntegrityError:
+        db.rollback()
+        logger.info("bootstrap_nizom_templates: boshqa worker bajarib bo'lgan.")
     finally:
         db.close()

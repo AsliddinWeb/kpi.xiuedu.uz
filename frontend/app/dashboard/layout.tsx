@@ -1,63 +1,62 @@
-import { getLocale } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import type { ReactNode } from "react";
 import Breadcrumb from "@/components/dashboard/Breadcrumb";
 import DashboardShell from "@/components/dashboard/DashboardShell";
 import Topbar from "@/components/dashboard/Topbar";
-import { ADMIN_ONLY, EMPLOYEES_VIEWERS, MANAGER_UP } from "@/components/dashboard/nav-items";
-import { getArizalar } from "@/lib/arizalar";
+import SecurityGate from "@/components/profile/SecurityGate";
 import { getMe } from "@/lib/auth";
 import { getCompanySettings } from "@/lib/company";
-import { getEmployees } from "@/lib/employees";
-import { getCorrectionPlans, getForceMajeureDeclarations } from "@/lib/governance";
+import { currentAcademicYear } from "@/lib/format";
+import { apiGet } from "@/lib/server";
 import { getSetupStatus } from "@/lib/setup";
 import { resolveTheme } from "@/lib/theme";
+import type { Badges } from "@/lib/types";
 
-export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const locale = await getLocale();
-  const user = await getMe(locale);
-  if (!user) redirect("/login");
-
-  const setup = await getSetupStatus(locale);
-  if (!setup.setup_completed && (user.role === "super_admin" || user.role === "admin")) {
-    redirect("/setup");
+export default async function DashboardLayout({ children }: { children: ReactNode }) {
+  const [locale, user] = await Promise.all([getLocale(), getMe()]);
+  if (!user) {
+    const path = (await headers()).get("x-pathname") ?? "/dashboard";
+    redirect(`/session?next=${encodeURIComponent(path)}`);
   }
 
-  const theme = resolveTheme(user);
-  const company = await getCompanySettings(locale);
-
-  const navBadges: Record<string, number> = {};
-  if (MANAGER_UP(user.role)) {
-    const arizalar = await getArizalar(locale);
-    const pending = arizalar.filter((a) => a.status === "submitted" || a.status === "kafedra_endorsed").length;
-    if (pending > 0) navBadges.arizalar = pending;
-  }
-  if (ADMIN_ONLY(user.role)) {
-    const [correctionPlans, forceMajeure] = await Promise.all([
-      getCorrectionPlans(locale),
-      getForceMajeureDeclarations(locale),
-    ]);
-    const activeGovernance =
-      correctionPlans.filter((p) => p.status === "active").length +
-      forceMajeure.filter((f) => f.status !== "resolved").length;
-    if (activeGovernance > 0) navBadges.governance = activeGovernance;
-  }
-  if (EMPLOYEES_VIEWERS(user.role)) {
-    const employees = await getEmployees(locale);
-    const activeEmployees = employees.filter((e) => e.is_active).length;
-    if (activeEmployees > 0) navBadges.employees = activeEmployees;
+  // Vaqtinchalik parol almashtirilmaguncha / majburiy 2FA yoqilmaguncha boshqa hech narsa ochilmaydi (API ham 403 beradi).
+  const caps = user.capabilities;
+  if (caps.must_change_password || caps.must_setup_totp) {
+    return <SecurityGate mustChangePassword={caps.must_change_password} />;
   }
 
+  const [setup, theme, company, badges, t] = await Promise.all([
+    getSetupStatus(locale),
+    resolveTheme(user),
+    getCompanySettings(locale),
+    apiGet<Badges>("/notifications/badges"),
+    getTranslations("ui"),
+  ]);
+  if (!setup.setup_completed && caps.is_admin) redirect("/setup");
+
+  const brandName = company?.name ?? "KPI";
   return (
     <DashboardShell
-      role={user.role}
+      viewer={{ role: user.role, caps }}
       initialCollapsed={user.sidebar_collapsed}
-      brandName={company?.name ?? null}
+      brandName={brandName}
       brandLogoUrl={company?.logo_url ?? null}
-      navBadges={navBadges}
+      badges={badges}
+      topbar={
+        <Topbar
+          user={user}
+          isAdmin={caps.is_admin}
+          theme={theme}
+          brandName={brandName}
+          brandLogoUrl={company?.logo_url ?? null}
+          periodLabel={t("academicYear", { period: currentAcademicYear() })}
+        />
+      }
     >
-      <Topbar user={user} theme={theme} brandName={company?.name ?? null} brandLogoUrl={company?.logo_url ?? null} />
-      <main className="p-4 lg:p-8">
-        <Breadcrumb />
+      <main className="mx-auto max-w-[1400px] p-4 lg:p-8 print:p-0">
+        <Breadcrumb viewer={{ role: user.role, caps }} />
         {children}
       </main>
     </DashboardShell>

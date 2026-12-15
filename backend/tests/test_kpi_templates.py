@@ -1,7 +1,15 @@
-import io
+"""Nizom jadvallari: avtomatik yaratiladi, administrator faqat ichidagi bandlarni tahrirlaydi."""
 
-from app.models.kpi_result import KpiResult
-from tests.conftest import TEST_PASSWORD
+import copy
+
+import pytest
+from sqlalchemy import select
+
+from app.models.kpi_template import KpiTemplate
+from app.services.nizom_templates import ensure_templates
+from tests.conftest import PERIOD, TEST_PASSWORD
+
+API = "/api/v1/kpi-templates"
 
 
 def _login(client, email):
@@ -9,277 +17,75 @@ def _login(client, email):
     assert resp.status_code == 200
 
 
-def _valid_payload():
-    return {
-        "name": "1-ilova",
-        "annex_code": "1",
-        "academic_year": "2026-2027",
-        "period_type": "quarterly",
-        "categories": [
-            {
-                "name": "O'quv-uslubiy faoliyat",
-                "max_score": 40,
-                "indicators": [
-                    {"name": "Darslik", "max_score": 30},
-                    {"name": "Uslubiy qo'llanma", "max_score": 10},
-                ],
-            },
-            {
-                "name": "Ilmiy faoliyat",
-                "max_score": 60,
-                "indicators": [{"name": "Maqolalar", "max_score": 60, "allow_coauthors": True}],
-            },
-        ],
+@pytest.fixture()
+def titled(client, seed_users, seed_kpi_template):
+    _login(client, "admin@test.com")
+    return client.get(f"{API}/{seed_kpi_template['template'].id}").json()
+
+
+def _patch(client, template, categories):
+    return client.patch(f"{API}/{template['id']}", json={"categories": categories})
+
+
+def test_two_tables_per_year_and_idempotent(client, db_session, seed_users, seed_kpi_template):
+    ensure_templates(db_session)
+    _login(client, "employee@test.com")
+    rows = client.get(API).json()
+    assert {(r["track"], r["academic_year"], r["total_max_score"]) for r in rows} == {
+        ("titled", PERIOD, 110), ("untitled", PERIOD, 110),
     }
+    assert len(db_session.scalars(select(KpiTemplate)).all()) == 2
 
 
-def test_create_requires_admin(client, seed_users, seed_departments):
+def test_tree_is_nested_like_the_document(titled):
+    assert [(c["code"], c["max_score"]) for c in titled["categories"]] == [
+        ("methodical", 36), ("international", 10), ("science", 34), ("social", 20), ("leadership", 10),
+    ]
+    with_subs = [i for c in titled["categories"] for i in c["indicators"] if i["sub_items"]]
+    assert with_subs and all(s["letter"] for i in with_subs for s in i["sub_items"])
+
+
+def test_only_admin_edits(client, seed_users, titled):
     _login(client, "manager@test.com")
-    resp = client.post("/api/v1/kpi-templates", json=_valid_payload())
-    assert resp.status_code == 403
+    assert client.patch(f"{API}/{titled['id']}", json={"name": "X"}).status_code == 403
 
 
-def test_create_category_max_score_mismatch_blocked(client, seed_users):
-    _login(client, "superadmin@test.com")
-    payload = _valid_payload()
-    payload["categories"][0]["indicators"][0]["max_score"] = 5
-    resp = client.post("/api/v1/kpi-templates", json=payload)
-    assert resp.status_code == 400
+def test_edit_text_and_scores(client, titled):
+    categories = copy.deepcopy(titled["categories"])
+    first = categories[0]["indicators"]
+    first[0]["name"] = "Yangilangan matn"
+    plain = next(i for i in first if not i["sub_items"] and i["max_score"] > 1)
+    plain["max_score"] -= 1
+    first.append({"name": "Yangi band", "max_score": 1})
+    body = _patch(client, titled, categories)
+    assert body.status_code == 200, body.text
+    result = body.json()["categories"][0]["indicators"]
+    assert result[0]["name"] == "Yangilangan matn" and result[-1]["name"] == "Yangi band" and result[0]["id"] == first[0]["id"]
 
 
-def test_create_template_total_not_100_blocked(client, seed_users):
-    _login(client, "superadmin@test.com")
-    payload = _valid_payload()
-    payload["categories"][0]["max_score"] = 30
-    payload["categories"][0]["indicators"][0]["max_score"] = 20
-    resp = client.post("/api/v1/kpi-templates", json=payload)
-    assert resp.status_code == 400
+def test_totals_are_enforced(client, titled):
+    categories = copy.deepcopy(titled["categories"])
+    categories[0]["indicators"][0]["max_score"] += 1
+    assert _patch(client, titled, categories).status_code == 400
+    categories = copy.deepcopy(titled["categories"])
+    categories[0]["max_score"] += 1
+    assert _patch(client, titled, categories).status_code == 400
+    assert _patch(client, titled, titled["categories"][1:]).status_code == 400
 
 
-def test_create_success(client, seed_users):
-    _login(client, "superadmin@test.com")
-    resp = client.post("/api/v1/kpi-templates", json=_valid_payload())
-    assert resp.status_code == 201
-    body = resp.json()
-    assert body["total_max_score"] == 100
-    assert body["is_active"] is True
-    assert len(body["categories"]) == 2
-    assert len(body["categories"][0]["indicators"]) == 2
+def test_used_indicator_cannot_be_removed(client, titled, give_score):
+    give_score(1)
+    _login(client, "admin@test.com")
+    categories = copy.deepcopy(titled["categories"])
+    removed = categories[0]["indicators"].pop(0)
+    categories[0]["indicators"].append({"name": "O'rniga", "max_score": removed["max_score"]})
+    assert _patch(client, titled, categories).status_code == 409
 
 
-def test_get_template_by_id(client, seed_users):
-    _login(client, "superadmin@test.com")
-    created = client.post("/api/v1/kpi-templates", json=_valid_payload()).json()
-
-    resp = client.get(f"/api/v1/kpi-templates/{created['id']}")
-    assert resp.status_code == 200
-    assert resp.json()["id"] == created["id"]
-
-
-def test_get_template_not_found(client, seed_users):
-    _login(client, "superadmin@test.com")
-    resp = client.get("/api/v1/kpi-templates/9999")
-    assert resp.status_code == 404
-
-
-def test_bonus_category_adds_on_top_of_100(client, seed_users):
-    _login(client, "superadmin@test.com")
-    payload = _valid_payload()
-    payload["categories"].append(
-        {
-            "name": "Rahbar tavsiyasi",
-            "max_score": 10,
-            "is_bonus_category": True,
-            "indicators": [{"name": "Rahbar bahosi", "max_score": 10, "requires_file": False}],
-        }
-    )
-    resp = client.post("/api/v1/kpi-templates", json=payload)
-    assert resp.status_code == 201
-    assert resp.json()["total_max_score"] == 110
-
-
-def test_list_templates_readable_by_manager(client, seed_users):
-    _login(client, "superadmin@test.com")
-    client.post("/api/v1/kpi-templates", json=_valid_payload())
-
-    _login(client, "manager@test.com")
-    resp = client.get("/api/v1/kpi-templates")
-    assert resp.status_code == 200
-    assert len(resp.json()) == 1
-
-
-def test_update_replaces_categories_when_valid(client, seed_users):
-    _login(client, "superadmin@test.com")
-    created = client.post("/api/v1/kpi-templates", json=_valid_payload()).json()
-
-    resp = client.patch(
-        f"/api/v1/kpi-templates/{created['id']}",
-        json={"categories": [{"name": "Solo", "max_score": 100, "indicators": [{"name": "Metric", "max_score": 100}]}]},
-    )
-    assert resp.status_code == 200
-    body = resp.json()
-    assert len(body["categories"]) == 1
-    assert body["categories"][0]["name"] == "Solo"
-
-
-def test_update_rejects_invalid_total_and_keeps_old_categories(client, seed_users):
-    _login(client, "superadmin@test.com")
-    created = client.post("/api/v1/kpi-templates", json=_valid_payload()).json()
-
-    resp = client.patch(
-        f"/api/v1/kpi-templates/{created['id']}",
-        json={"categories": [{"name": "Bad", "max_score": 30, "indicators": [{"name": "X", "max_score": 30}]}]},
-    )
-    assert resp.status_code == 400
-
-    unchanged = client.get("/api/v1/kpi-templates").json()[0]
-    assert len(unchanged["categories"]) == 2
-    assert unchanged["total_max_score"] == 100
-
-
-def test_update_toggle_is_active(client, seed_users):
-    _login(client, "superadmin@test.com")
-    created = client.post("/api/v1/kpi-templates", json=_valid_payload()).json()
-
-    resp = client.patch(f"/api/v1/kpi-templates/{created['id']}", json={"is_active": False})
-    assert resp.status_code == 200
-    assert resp.json()["is_active"] is False
-    assert len(resp.json()["categories"]) == 2
-
-
-def test_update_not_found(client, seed_users):
-    _login(client, "superadmin@test.com")
-    resp = client.patch("/api/v1/kpi-templates/9999", json={"is_active": False})
-    assert resp.status_code == 404
-
-
-def test_delete_template(client, seed_users):
-    _login(client, "superadmin@test.com")
-    created = client.post("/api/v1/kpi-templates", json=_valid_payload()).json()
-
-    resp = client.delete(f"/api/v1/kpi-templates/{created['id']}")
-    assert resp.status_code == 204
-    assert client.get("/api/v1/kpi-templates").json() == []
-
-
-def test_delete_template_with_category_reviewer_assigned_succeeds(client, seed_users):
-    _login(client, "superadmin@test.com")
-    created = client.post("/api/v1/kpi-templates", json=_valid_payload()).json()
-    category_id = created["categories"][0]["id"]
-
-    reviewer = client.post(
-        "/api/v1/category-reviewers",
-        json={"kpi_category_id": category_id, "user_id": seed_users["other_employee"].id},
-    )
-    assert reviewer.status_code == 201
-
-    resp = client.delete(f"/api/v1/kpi-templates/{created['id']}")
-    assert resp.status_code == 204
-
-
-def test_update_categories_with_reviewer_assigned_succeeds(client, seed_users):
-    _login(client, "superadmin@test.com")
-    created = client.post("/api/v1/kpi-templates", json=_valid_payload()).json()
-    category_id = created["categories"][0]["id"]
-
-    client.post(
-        "/api/v1/category-reviewers",
-        json={"kpi_category_id": category_id, "user_id": seed_users["other_employee"].id},
-    )
-
-    resp = client.patch(
-        f"/api/v1/kpi-templates/{created['id']}",
-        json={"categories": [{"name": "Solo", "max_score": 100, "indicators": [{"name": "X", "max_score": 100}]}]},
-    )
-    assert resp.status_code == 200
-
-
-def test_update_categories_with_rank_override_assigned_succeeds(client, seed_users):
-    _login(client, "superadmin@test.com")
-    created = client.post("/api/v1/kpi-templates", json=_valid_payload()).json()
-    category_id = created["categories"][0]["id"]
-    indicator_id = created["categories"][0]["indicators"][0]["id"]
-
-    client.post(
-        "/api/v1/rank-overrides/categories", json={"kpi_category_id": category_id, "has_title": False, "max_score": 90}
-    )
-    client.post(
-        "/api/v1/rank-overrides/indicators",
-        json={"kpi_indicator_id": indicator_id, "has_title": False, "max_score": 90},
-    )
-
-    resp = client.patch(
-        f"/api/v1/kpi-templates/{created['id']}",
-        json={"categories": [{"name": "Solo", "max_score": 100, "indicators": [{"name": "X", "max_score": 100}]}]},
-    )
-    assert resp.status_code == 200
-
-    # the old overrides pointed at the now-deleted category/indicator ids and must not linger orphaned
-    assert client.get(f"/api/v1/rank-overrides/categories?kpi_category_id={category_id}").json() == []
-    assert client.get(f"/api/v1/rank-overrides/indicators?kpi_indicator_id={indicator_id}").json() == []
-
-
-def test_delete_template_blocked_when_assigned_to_user(client, seed_users):
-    _login(client, "superadmin@test.com")
-    created = client.post("/api/v1/kpi-templates", json=_valid_payload()).json()
-
-    resp = client.patch(
-        f"/api/v1/users/{seed_users['other_employee'].id}",
-        json={"kpi_template_id": created["id"]},
-    )
-    assert resp.status_code == 200
-
-    resp = client.delete(f"/api/v1/kpi-templates/{created['id']}")
-    assert resp.status_code == 400
-
-
-def test_delete_template_with_leftover_kpi_result_succeeds(client, db_session, seed_users):
-    _login(client, "superadmin@test.com")
-    created = client.post("/api/v1/kpi-templates", json=_valid_payload()).json()
-
-    db_session.add(
-        KpiResult(
-            user_id=seed_users["other_employee"].id,
-            kpi_template_id=created["id"],
-            period="2026-07",
-            total_score=42,
-            category_breakdown={},
-        )
-    )
+def test_previous_year_table_is_read_only(client, db_session, titled):
+    template = db_session.get(KpiTemplate, titled["id"])
+    template.is_active = False
     db_session.commit()
-
-    resp = client.delete(f"/api/v1/kpi-templates/{created['id']}")
-    assert resp.status_code == 204
-
-
-def test_delete_template_blocked_when_arizalar_exist(
-    client, seed_users, seed_employee_with_position, seed_kpi_template
-):
+    assert client.patch(f"{API}/{titled['id']}", json={"name": "X"}).status_code == 409
     _login(client, "employee@test.com")
-    client.post(
-        "/api/v1/arizalar",
-        data={"kpi_indicator_id": str(seed_kpi_template["quality"].id), "period": "2026-07"},
-        files=[("files", ("cert.pdf", io.BytesIO(b"%PDF-1.4 fake"), "application/pdf"))],
-    )
-
-    _login(client, "superadmin@test.com")
-    resp = client.delete(f"/api/v1/kpi-templates/{seed_kpi_template['template'].id}")
-    assert resp.status_code == 400
-
-
-def test_update_categories_blocked_when_arizalar_exist(
-    client, seed_users, seed_employee_with_position, seed_kpi_template
-):
-    _login(client, "employee@test.com")
-    client.post(
-        "/api/v1/arizalar",
-        data={"kpi_indicator_id": str(seed_kpi_template["quality"].id), "period": "2026-07"},
-        files=[("files", ("cert.pdf", io.BytesIO(b"%PDF-1.4 fake"), "application/pdf"))],
-    )
-
-    _login(client, "superadmin@test.com")
-    resp = client.patch(
-        f"/api/v1/kpi-templates/{seed_kpi_template['template'].id}",
-        json={"categories": [{"name": "Solo", "max_score": 100, "indicators": [{"name": "X", "max_score": 100}]}]},
-    )
-    assert resp.status_code == 400
+    assert client.get(f"{API}/{titled['id']}").status_code == 404

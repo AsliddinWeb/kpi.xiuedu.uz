@@ -1,290 +1,100 @@
-import {
-  IconBan,
-  IconBellRinging,
-  IconChevronLeft,
-  IconChevronRight,
-  IconCircleCheck,
-  IconFileSpreadsheet,
-  IconFilterOff,
-  IconFlag3,
-  IconFlagOff,
-  IconGauge,
-  IconHistory,
-  IconLock,
-  IconLockOpen,
-  IconLogin,
-  IconPencil,
-  IconPlus,
-  IconReportAnalytics,
-  IconReportMoney,
-  IconRobot,
-  IconRotate,
-  IconSend,
-  IconShieldCheck,
-  IconShieldX,
-  IconThumbUp,
-  IconTrash,
-  IconX,
-} from "@tabler/icons-react";
-import { getLocale, getTranslations } from "next-intl/server";
+import { IconChevronLeft, IconChevronRight, IconHistory } from "@/components/icons";
+import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getAuditLog } from "@/lib/audit";
+import { isOversight } from "@/components/dashboard/nav-items";
+import Button from "@/components/ui/Button";
+import { Card, EmptyState, inputClass, PageHeader, Pill, type Tone } from "@/components/ui/kit";
+import { getAuditLog, type AuditLogEntry } from "@/lib/audit";
+import { describeDetails } from "@/lib/auditDetails";
 import { getMe } from "@/lib/auth";
 import { getEmployees } from "@/lib/employees";
+import { fmtDateTime } from "@/lib/format";
 
-const PAGE_SIZE = 20;
-
-const ACTION_META: Record<string, { icon: typeof IconPlus; tone: string }> = {
-  login: { icon: IconLogin, tone: "bg-accent-soft text-accent" },
-  create: { icon: IconPlus, tone: "bg-success-soft text-success" },
-  update: { icon: IconPencil, tone: "bg-accent-soft text-accent" },
-  delete: { icon: IconTrash, tone: "bg-danger-soft text-danger" },
-  approve: { icon: IconCircleCheck, tone: "bg-success-soft text-success" },
-  submit: { icon: IconSend, tone: "bg-accent-soft text-accent" },
-  approve_bonus: { icon: IconReportMoney, tone: "bg-success-soft text-success" },
-  create_export: { icon: IconFileSpreadsheet, tone: "bg-accent-soft text-accent" },
-  complete_setup: { icon: IconCircleCheck, tone: "bg-success-soft text-success" },
-  score: { icon: IconGauge, tone: "bg-accent-soft text-accent" },
-  reject: { icon: IconX, tone: "bg-danger-soft text-danger" },
-  resolve: { icon: IconCircleCheck, tone: "bg-success-soft text-success" },
-  restore: { icon: IconRotate, tone: "bg-accent-soft text-accent" },
-  restrict: { icon: IconLock, tone: "bg-danger-soft text-danger" },
-  unrestrict: { icon: IconLockOpen, tone: "bg-success-soft text-success" },
-  revoke: { icon: IconBan, tone: "bg-danger-soft text-danger" },
-  endorse: { icon: IconThumbUp, tone: "bg-accent-soft text-accent" },
-  head_approve: { icon: IconShieldCheck, tone: "bg-success-soft text-success" },
-  head_reject: { icon: IconShieldX, tone: "bg-danger-soft text-danger" },
-  declare: { icon: IconFlag3, tone: "bg-warning-soft text-warning" },
-  acknowledge: { icon: IconBellRinging, tone: "bg-accent-soft text-accent" },
-  generate: { icon: IconReportAnalytics, tone: "bg-accent-soft text-accent" },
-  close: { icon: IconFlagOff, tone: "bg-surface-alt text-text-2" },
-};
-
-const ACTION_OPTIONS = Object.keys(ACTION_META);
-const ENTITY_OPTIONS = [
-  "user",
-  "department",
-  "position",
-  "kpi_template",
-  "ariza",
-  "kpi_result",
-  "category_reviewer",
-  "category_head_approver",
-  "indicator_rank_override",
-  "category_rank_override",
-  "correction_plan",
-  "force_majeure",
-  "incentive",
-  "work_plan",
-  "summary",
-  "bonus_approval",
-  "payroll_export",
-  "company_settings",
+const PAGE = 30;
+const ACTIONS = [
+  "login", "login_failed", "account_locked", "logout", "session_token_reuse", "revoke_sessions", "change_password", "reset_password", "reset_totp",
+  "totp_enabled", "totp_disabled", "hemis_sync", "assign_template", "create", "update", "delete", "restore", "restrict", "unrestrict", "submit", "resubmit",
+  "withdraw", "verify", "return", "score", "view_file", "recommend", "approve", "reject", "approve_bonus", "create_export", "declare", "acknowledge",
+  "upload_document", "resolve", "set_deadline", "set_responsibles", "refresh_assignments", "revoke", "generate", "close", "complete_setup",
+  "created", "submitted", "agreed", "approved", "returned", "reviewed", "reported", "report_accepted", "report_returned", "item_proposed", "item_accepted", "item_rejected",
+  "item_changed", "item_removed", "item_done", "hours_refreshed", "auto_role", "auto_responsible", "set_norm",
 ];
-
-const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
-  ["year", 31536000],
-  ["month", 2592000],
-  ["day", 86400],
-  ["hour", 3600],
-  ["minute", 60],
+const ENTITIES = [
+  "user", "ariza", "correction_act", "kpi_template", "kpi_category", "kpi_result", "department", "position", "correction_plan", "force_majeure",
+  "period_deadline", "incentive", "work_plan", "summary", "bonus_approval", "payroll_export", "company_settings",
 ];
+const DANGER = new Set(["login_failed", "account_locked", "session_token_reuse", "delete", "reject", "return", "restrict", "revoke", "reset_totp", "totp_disabled", "returned", "report_returned", "item_rejected"]);
+const SUCCESS = new Set(["approve", "verify", "score", "restore", "unrestrict", "resolve", "totp_enabled", "approve_bonus", "recommend", "agreed", "approved", "report_accepted", "item_accepted"]);
+const toneOf = (action: string): Tone => (DANGER.has(action) ? "danger" : SUCCESS.has(action) ? "success" : "neutral");
 
-function timeAgo(iso: string, locale: string): string {
-  const seconds = (Date.now() - new Date(iso).getTime()) / 1000;
-  const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
-  for (const [unit, secondsInUnit] of UNITS) {
-    const value = Math.floor(seconds / secondsInUnit);
-    if (Math.abs(value) >= 1) return rtf.format(-value, unit);
-  }
-  return rtf.format(0, "second");
-}
-
-export default async function AuditLogPage({
-  searchParams,
-}: {
-  searchParams: { page?: string; action?: string; entity?: string; user?: string };
-}) {
-  const locale = await getLocale();
-  const user = await getMe(locale);
-  if (!user) redirect("/login");
-  if (user.role !== "super_admin" && user.role !== "admin") redirect("/dashboard");
-
-  const page = Math.max(1, Number(searchParams.page) || 1);
-  const offset = (page - 1) * PAGE_SIZE;
-  const actionFilter = searchParams.action ?? "";
-  const entityFilter = searchParams.entity ?? "";
-  const userFilter = searchParams.user ?? "";
-
-  const [{ total, items }, employees] = await Promise.all([
-    getAuditLog(locale, PAGE_SIZE, offset, { action: actionFilter, entity: entityFilter, userId: userFilter }),
-    getEmployees(locale),
-  ]);
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-
-  const t = await getTranslations("auditLog");
-
-  const pageHref = (targetPage: number) => {
-    const params = new URLSearchParams();
-    if (actionFilter) params.set("action", actionFilter);
-    if (entityFilter) params.set("entity", entityFilter);
-    if (userFilter) params.set("user", userFilter);
-    params.set("page", String(targetPage));
-    return `/dashboard/audit-log?${params.toString()}`;
-  };
+export default async function AuditLogPage({ searchParams }: { searchParams: Promise<{ page?: string; action?: string; entity?: string; user?: string }> }) {
+  const [me, params, t, all] = await Promise.all([getMe(), searchParams, getTranslations("auditLog"), getTranslations()]);
+  if (!me || !isOversight({ role: me.role, caps: me.capabilities })) redirect("/dashboard");
+  const page = Math.max(1, Number(params.page) || 1);
+  const filters = { action: params.action, entity: params.entity, userId: params.user };
+  const [{ total, items }, people] = await Promise.all([getAuditLog(PAGE, (page - 1) * PAGE, filters), getEmployees()]);
+  const pages = Math.max(1, Math.ceil(total / PAGE));
+  const href = (target: number) => `/dashboard/audit-log?${new URLSearchParams({ ...(params.action && { action: params.action }), ...(params.entity && { entity: params.entity }), ...(params.user && { user: params.user }), page: String(target) })}`;
+  if (page > pages) redirect(href(pages)); // eski havola: jurnal filtrdan keyin qisqargan
+  const names = new Map(people.map((p) => [p.id, p.full_name]));
+  // O'z hisobi ustidagi amalda (kirish, parol) ism ikki marta yozilmaydi.
+  const subject = (e: AuditLogEntry) => (e.entity === "user" && e.entity_id === e.user_id ? "" : e.entity === "user" && e.entity_id ? (names.get(e.entity_id) ?? `${label("entities", e.entity)} №${e.entity_id}`) : `${label("entities", e.entity)}${e.entity_id ? ` №${e.entity_id}` : ""}`);
+  const details = (e: AuditLogEntry) => describeDetails(e.details, all as never, names);
+  const label = (group: "actions" | "entities", key: string) => (t.has(`${group}.${key}`) ? t(`${group}.${key}`) : key);
 
   return (
     <div>
-      <h1 className="mb-6 text-xl font-semibold text-text-1">{t("heading")}</h1>
-
-      <form method="get" className="mb-4 flex flex-wrap items-end gap-3 rounded-xl border border-border bg-surface p-4 shadow-soft">
-        <div className="flex flex-col gap-1.5">
-          <label className="text-xs font-medium text-text-2">{t("columnUserFilter")}</label>
-          <select
-            name="user"
-            defaultValue={userFilter}
-            className="rounded-xl border border-border bg-bg px-3.5 py-2.5 text-sm text-text-1 outline-none transition-all focus:border-accent focus:ring-4 focus:ring-accent-soft"
-          >
-            <option value="">{t("allUsers")}</option>
-            {employees.map((emp) => (
-              <option key={emp.id} value={emp.id}>
-                {emp.full_name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label className="text-xs font-medium text-text-2">{t("columnAction")}</label>
-          <select
-            name="action"
-            defaultValue={actionFilter}
-            className="rounded-xl border border-border bg-bg px-3.5 py-2.5 text-sm text-text-1 outline-none transition-all focus:border-accent focus:ring-4 focus:ring-accent-soft"
-          >
-            <option value="">{t("allActions")}</option>
-            {ACTION_OPTIONS.map((a) => (
-              <option key={a} value={a}>
-                {t(`actions.${a}`)}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label className="text-xs font-medium text-text-2">{t("columnEntity")}</label>
-          <select
-            name="entity"
-            defaultValue={entityFilter}
-            className="rounded-xl border border-border bg-bg px-3.5 py-2.5 text-sm text-text-1 outline-none transition-all focus:border-accent focus:ring-4 focus:ring-accent-soft"
-          >
-            <option value="">{t("allEntities")}</option>
-            {ENTITY_OPTIONS.map((e) => (
-              <option key={e} value={e}>
-                {t(`entities.${e}`)}
-              </option>
-            ))}
-          </select>
-        </div>
-        <button
-          type="submit"
-          className="rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:brightness-90 active:scale-[0.98]"
-        >
-          {t("applyFilters")}
-        </button>
-        {(actionFilter || entityFilter || userFilter) && (
-          <Link
-            href="/dashboard/audit-log"
-            className="flex items-center gap-1.5 text-sm font-medium text-text-3 transition-colors hover:text-text-1"
-          >
-            <IconFilterOff size={15} stroke={1.75} />
-            {t("clearFilters")}
-          </Link>
-        )}
+      <PageHeader title={t("heading")} hint={t("hint")} />
+      <form method="get" className="mb-4 flex flex-wrap gap-3">
+        <select name="user" aria-label={t("columnUser")} defaultValue={params.user ?? ""} className={`${inputClass} !w-auto max-w-60`}><option value="">{t("allUsers")}</option>{people.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}</select>
+        <select name="action" aria-label={t("columnAction")} defaultValue={params.action ?? ""} className={`${inputClass} !w-auto`}><option value="">{t("allActions")}</option>{ACTIONS.map((a) => <option key={a} value={a}>{label("actions", a)}</option>)}</select>
+        <select name="entity" aria-label={t("columnEntity")} defaultValue={params.entity ?? ""} className={`${inputClass} !w-auto`}><option value="">{t("allEntities")}</option>{ENTITIES.map((e) => <option key={e} value={e}>{label("entities", e)}</option>)}</select>
+        <Button type="submit" tone="outline">{t("applyFilters")}</Button>
+        {(params.action || params.entity || params.user) && <Link href="/dashboard/audit-log" className="flex h-10 items-center text-sm font-medium text-text-2 hover:text-text-1">{t("clearFilters")}</Link>}
       </form>
-
-      {items.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border bg-surface px-6 py-14 text-center">
-          <IconHistory size={32} stroke={1.5} className="text-text-3" />
-          <p className="text-sm font-semibold text-text-1">
-            {actionFilter || entityFilter || userFilter ? t("noFilterResults") : t("noEntries")}
-          </p>
-        </div>
-      ) : (
-        <div className="overflow-x-auto rounded-xl border border-border bg-surface shadow-soft">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-border text-xs text-text-3">
-              <tr>
-                <th className="px-4 py-3 font-medium">{t("columnDate")}</th>
-                <th className="px-4 py-3 font-medium">{t("columnUser")}</th>
-                <th className="px-4 py-3 font-medium">{t("columnAction")}</th>
-                <th className="px-4 py-3 font-medium">{t("columnEntity")}</th>
-                <th className="px-4 py-3 font-medium">{t("columnEntityId")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((entry) => {
-                const meta = ACTION_META[entry.action] ?? { icon: IconHistory, tone: "bg-surface-alt text-text-2" };
-                const ActionIcon = meta.icon;
-                return (
-                  <tr key={entry.id} className="border-b border-border transition-colors last:border-0 hover:bg-surface-alt/50">
-                    <td className="whitespace-nowrap px-4 py-3 text-text-2" title={new Date(entry.created_at).toLocaleString(locale)}>
-                      {timeAgo(entry.created_at, locale)}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2.5">
-                        <div
-                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${
-                            entry.user_full_name ? "bg-accent-soft text-accent" : "bg-surface-alt text-text-3"
-                          }`}
-                        >
-                          {entry.user_full_name ? entry.user_full_name.charAt(0).toUpperCase() : <IconRobot size={14} stroke={1.75} />}
-                        </div>
-                        <span className="text-text-1">{entry.user_full_name ?? t("systemUser")}</span>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className={`flex w-fit items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${meta.tone}`}>
-                        <ActionIcon size={12} stroke={2} />
-                        {t(`actions.${entry.action}`)}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="rounded-full bg-surface-alt px-2.5 py-1 text-xs font-medium text-text-2">
-                        {t(`entities.${entry.entity}`)}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-text-3 tabular-nums">{entry.entity_id ?? "—"}</td>
+      <Card className="overflow-hidden">
+        {items.length === 0 ? (
+          <EmptyState icon={IconHistory} title={t("noEntries")} />
+        ) : (
+          <>
+            <ul className="divide-y divide-border lg:hidden">
+              {items.map((e) => (
+                <li key={e.id} className="px-4 py-3.5 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2"><Pill tone={toneOf(e.action)}>{label("actions", e.action)}</Pill><span className="text-xs tabular-nums text-text-3">{fmtDateTime(e.created_at)}</span></div>
+                  <p className="mt-2 font-medium text-text-1">{e.user_full_name ?? t("systemUser")}</p>
+                  <p className="text-text-2">{subject(e)}</p>
+                  {details(e).map((line) => <p key={line} className="mt-0.5 break-words text-[13px] text-text-2">{line}</p>)}
+                  {e.ip_address && <p className="mt-1 text-xs tabular-nums text-text-3">{t("columnIp")}: {e.ip_address}</p>}
+                </li>
+              ))}
+            </ul>
+            <table className="hidden w-full text-left text-sm lg:table">
+              <thead className="border-b border-border bg-surface-alt/60 text-[13px] text-text-2">
+                <tr>{["columnDate", "columnUser", "columnAction", "columnEntity", "columnDetails", "columnIp"].map((c) => <th key={c} className="px-4 py-3 font-medium">{t(c)}</th>)}</tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {items.map((e) => (
+                  <tr key={e.id} className="align-top transition-colors hover:bg-surface-alt/60">
+                    <td className="whitespace-nowrap px-4 py-3 tabular-nums text-text-2">{fmtDateTime(e.created_at)}</td>
+                    <td className="px-4 py-3 font-medium text-text-1">{e.user_full_name ?? t("systemUser")}</td>
+                    <td className="px-4 py-3"><Pill tone={toneOf(e.action)}>{label("actions", e.action)}</Pill></td>
+                    <td className="px-4 py-3 text-text-2">{subject(e)}</td>
+                    <td className="max-w-80 break-words px-4 py-3 text-[13px] text-text-2">{details(e).map((line) => <span key={line} className="block">{line}</span>)}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-text-3" title={e.user_agent ?? undefined}>{e.ip_address ?? "–"}</td>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {totalPages > 1 && (
-        <div className="mt-4 flex items-center justify-between text-sm text-text-2">
-          <Link
-            href={pageHref(page - 1)}
-            aria-disabled={page <= 1}
-            className={`flex items-center gap-1 rounded-xl border border-border px-3 py-1.5 transition-colors ${
-              page <= 1 ? "pointer-events-none opacity-40" : "hover:bg-surface-alt"
-            }`}
-          >
-            <IconChevronLeft size={14} stroke={2} />
-            {t("prev")}
-          </Link>
-          <span className="text-xs text-text-3">{t("pageOf", { current: page, total: totalPages })}</span>
-          <Link
-            href={pageHref(page + 1)}
-            aria-disabled={page >= totalPages}
-            className={`flex items-center gap-1 rounded-xl border border-border px-3 py-1.5 transition-colors ${
-              page >= totalPages ? "pointer-events-none opacity-40" : "hover:bg-surface-alt"
-            }`}
-          >
-            {t("next")}
-            <IconChevronRight size={14} stroke={2} />
-          </Link>
-        </div>
+                ))}
+              </tbody>
+            </table>
+          </>
+        )}
+      </Card>
+      {pages > 1 && (
+        <nav className="mt-4 flex items-center justify-center gap-4 text-sm text-text-2">
+          {page > 1 ? <Link href={href(page - 1)} aria-label={t("prev")} className="flex h-11 w-11 items-center justify-center rounded-sm bg-surface shadow-sm transition-shadow hover:shadow-soft"><IconChevronLeft size={16} /></Link> : <span className="w-11" />}
+          {t("pageOf", { current: page, total: pages })}
+          {page < pages ? <Link href={href(page + 1)} aria-label={t("next")} className="flex h-11 w-11 items-center justify-center rounded-sm bg-surface shadow-sm transition-shadow hover:shadow-soft"><IconChevronRight size={16} /></Link> : <span className="w-11" />}
+        </nav>
       )}
     </div>
   );

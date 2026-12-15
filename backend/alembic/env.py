@@ -5,34 +5,7 @@ from sqlalchemy import engine_from_config, pool
 
 from app.core.config import settings
 from app.db.base import Base
-from app.models import (  # noqa: F401  ensures models are registered on Base.metadata
-    ariza,
-    ariza_co_author,
-    ariza_file,
-    audit_log,
-    bonus_approval,
-    category_head_approver,
-    category_reviewer,
-    category_rank_override,
-    company_settings,
-    correction_plan,
-    department,
-    force_majeure,
-    incentive,
-    indicator_rank_override,
-    kpi_category,
-    kpi_indicator,
-    kpi_indicator_sub_item,
-    kpi_result,
-    kpi_template,
-    payroll_export,
-    period_deadline,
-    position,
-    summary,
-    user,
-    work_plan,
-    work_plan_item,
-)
+import app.models  # noqa: F401  barcha modellarni Base.metadata ga qo'shadi
 
 config = context.config
 config.set_main_option("sqlalchemy.url", settings.database_url)

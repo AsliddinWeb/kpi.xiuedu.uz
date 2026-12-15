@@ -1,6 +1,6 @@
 "use client";
 
-import { IconPlus, IconTrash } from "@tabler/icons-react";
+import { IconPlus, IconTrash } from "@/components/icons";
 import { useTranslations } from "next-intl";
 
 export type DepartmentDraft = { name: string; positions: string[] };
@@ -51,7 +51,7 @@ export default function DepartmentsStep({ data, onChange }: Props) {
 
   return (
     <div className="space-y-4">
-      <h2 className="text-sm font-semibold text-text-1">{t("heading")}</h2>
+      <h2 className="text-base font-bold tracking-tight text-text-1">{t("heading")}</h2>
 
       <div className="space-y-3">
         {data.departments.map((dept, deptIndex) => (
@@ -70,7 +70,7 @@ export default function DepartmentsStep({ data, onChange }: Props) {
                   className="shrink-0 text-text-3 transition-colors hover:text-danger"
                   aria-label={t("removeDepartment")}
                 >
-                  <IconTrash size={16} stroke={1.75} />
+                  <IconTrash size={16} />
                 </button>
               )}
             </div>
@@ -91,7 +91,7 @@ export default function DepartmentsStep({ data, onChange }: Props) {
                       className="shrink-0 text-text-3 transition-colors hover:text-danger"
                       aria-label={t("removePosition")}
                     >
-                      <IconTrash size={14} stroke={1.75} />
+                      <IconTrash size={14} />
                     </button>
                   )}
                 </div>
@@ -101,7 +101,7 @@ export default function DepartmentsStep({ data, onChange }: Props) {
                 onClick={() => addPosition(deptIndex)}
                 className="flex items-center gap-1 text-xs font-medium text-accent transition-opacity hover:opacity-75"
               >
-                <IconPlus size={14} stroke={1.75} />
+                <IconPlus size={14} />
                 {t("addPosition")}
               </button>
             </div>
@@ -114,7 +114,7 @@ export default function DepartmentsStep({ data, onChange }: Props) {
         onClick={addDepartment}
         className="flex items-center gap-1 text-sm font-medium text-accent transition-opacity hover:opacity-75"
       >
-        <IconPlus size={16} stroke={1.75} />
+        <IconPlus size={16} />
         {t("addDepartment")}
       </button>
     </div>

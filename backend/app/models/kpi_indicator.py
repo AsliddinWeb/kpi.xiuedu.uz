@@ -11,9 +11,12 @@ class KpiIndicator(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     kpi_category_id: Mapped[int] = mapped_column(ForeignKey("kpi_categories.id"), nullable=False)
-    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    # Nizom jadvalidagi T/r raqami va jadvallararo umumiy kalit (app/nizom/definition.py).
+    number: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    key: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     max_score: Mapped[float] = mapped_column(Float, nullable=False)
-    allow_coauthors: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    split_by_authors: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     requires_file: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     order_index: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

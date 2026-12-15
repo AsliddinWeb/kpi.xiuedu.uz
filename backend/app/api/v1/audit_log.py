@@ -35,7 +35,7 @@ def list_audit_log(
         select(AuditLog, User.full_name)
         .join(User, User.id == AuditLog.user_id, isouter=True)
         .where(*filters)
-        .order_by(AuditLog.created_at.desc())
+        .order_by(AuditLog.id.desc())
         .limit(limit)
         .offset(offset)
     ).all()
@@ -48,6 +48,9 @@ def list_audit_log(
             action=entry.action,
             entity=entry.entity,
             entity_id=entry.entity_id,
+            ip_address=entry.ip_address,
+            user_agent=entry.user_agent,
+            details=entry.details,
             created_at=entry.created_at,
         )
         for entry, full_name in rows

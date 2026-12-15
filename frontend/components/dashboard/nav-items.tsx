@@ -1,8 +1,11 @@
 import {
+  IconBell,
+  IconAward,
   IconBuildingSkyscraper,
   IconChartBar,
+  IconChecklist,
   IconClipboardList,
-  IconFileCheck,
+  IconFileDescription,
   IconFlag3,
   IconGauge,
   IconHistory,
@@ -10,60 +13,67 @@ import {
   IconReportAnalytics,
   IconScale,
   IconSettings,
+  IconStars,
   IconTrophy,
   IconUsers,
   type Icon,
-} from "@tabler/icons-react";
+} from "@/components/icons";
+import type { Badges, Capabilities } from "@/lib/types";
 
-export const ADMIN_ONLY = (role: string) => role === "super_admin" || role === "admin";
-export const MANAGER_UP = (role: string) => role === "super_admin" || role === "admin" || role === "manager";
-
-export const RECTOR_ROLES = ["rector", "prorektor_birinchi", "prorektor_oquv", "prorektor_xalqaro"];
-export const RECTOR_UP = (role: string) => RECTOR_ROLES.includes(role);
-export const EMPLOYEES_VIEWERS = (role: string) => ADMIN_ONLY(role) || RECTOR_UP(role);
-export const REPORTS_VIEWERS = (role: string) => ADMIN_ONLY(role) || RECTOR_UP(role);
-
-export type NavGroup = "main" | "kpi" | "admin";
+export type NavGroup = "main" | "work" | "results" | "admin";
+export type Viewer = { role: string; caps: Capabilities };
 
 export type NavItem = {
   key: string;
   href: string;
   icon: Icon;
   group: NavGroup;
-  enabled: (role: string) => boolean;
+  show: (viewer: Viewer) => boolean;
+  badge?: keyof Badges;
 };
 
+const RECTORATE = ["rector", "prorektor_birinchi", "prorektor_oquv", "prorektor_xalqaro"];
+export const isOversight = ({ role, caps }: Viewer) => caps.is_admin || RECTORATE.includes(role);
+
+/** Menyu rolga emas, odamning haqiqiy vazifalariga qarab yig'iladi: dars beradigan prorektorda ikkalasi ham chiqadi. */
 export const NAV_ITEMS: readonly NavItem[] = [
-  { key: "dashboard", href: "/dashboard", icon: IconLayoutDashboard, group: "main", enabled: () => true },
-  { key: "templates", href: "/dashboard/templates", icon: IconClipboardList, group: "kpi", enabled: ADMIN_ONLY },
-  { key: "arizalar", href: "/dashboard/arizalar", icon: IconFileCheck, group: "kpi", enabled: MANAGER_UP },
-  { key: "myKpi", href: "/dashboard/my-kpi", icon: IconGauge, group: "kpi", enabled: () => true },
-  { key: "workPlan", href: "/dashboard/work-plan", icon: IconFlag3, group: "kpi", enabled: () => true },
-  { key: "leaderboard", href: "/dashboard/leaderboard", icon: IconTrophy, group: "kpi", enabled: () => true },
-  { key: "structure", href: "/dashboard/structure", icon: IconBuildingSkyscraper, group: "admin", enabled: ADMIN_ONLY },
-  { key: "employees", href: "/dashboard/employees", icon: IconUsers, group: "admin", enabled: EMPLOYEES_VIEWERS },
-  { key: "governance", href: "/dashboard/governance", icon: IconScale, group: "admin", enabled: REPORTS_VIEWERS },
-  { key: "reports", href: "/dashboard/reports", icon: IconChartBar, group: "admin", enabled: REPORTS_VIEWERS },
-  { key: "summaries", href: "/dashboard/summaries", icon: IconReportAnalytics, group: "admin", enabled: REPORTS_VIEWERS },
-  { key: "auditLog", href: "/dashboard/audit-log", icon: IconHistory, group: "admin", enabled: ADMIN_ONLY },
-  { key: "settings", href: "/dashboard/settings", icon: IconSettings, group: "admin", enabled: ADMIN_ONLY },
-] as const;
+  { key: "dashboard", href: "/dashboard", icon: IconLayoutDashboard, group: "main", show: () => true },
+  { key: "notifications", href: "/dashboard/notifications", icon: IconBell, group: "main", show: () => true, badge: "unread" },
+  { key: "myKpi", href: "/dashboard/my-kpi", icon: IconGauge, group: "work", show: ({ caps }) => caps.can_teach, badge: "returned" },
+  { key: "workPlan", href: "/dashboard/work-plan", icon: IconFlag3, group: "work", show: ({ caps }) => caps.can_teach || caps.has_team || caps.can_monitor, badge: "plans" },
+  { key: "review", href: "/dashboard/review", icon: IconChecklist, group: "work", show: ({ caps }) => caps.review_categories.length > 0, badge: "review" },
+  { key: "scoring", href: "/dashboard/scoring", icon: IconAward, group: "work", show: ({ caps }) => caps.can_score, badge: "score" },
+  { key: "recommendations", href: "/dashboard/recommendations", icon: IconStars, group: "work", show: ({ caps }) => !!caps.recommend_slot, badge: "recommend" },
+  {
+    key: "acts",
+    href: "/dashboard/acts",
+    icon: IconFileDescription,
+    group: "work",
+    show: ({ caps }) => caps.can_monitor || caps.can_teach || caps.review_categories.length > 0,
+    badge: "acts",
+  },
+  { key: "templates", href: "/dashboard/templates", icon: IconClipboardList, group: "results", show: () => true },
+  { key: "leaderboard", href: "/dashboard/leaderboard", icon: IconTrophy, group: "results", show: () => true },
+  { key: "governance", href: "/dashboard/governance", icon: IconScale, group: "results", show: () => true },
+  { key: "reports", href: "/dashboard/reports", icon: IconChartBar, group: "results", show: isOversight },
+  { key: "summaries", href: "/dashboard/summaries", icon: IconReportAnalytics, group: "results", show: isOversight },
+  { key: "employees", href: "/dashboard/employees", icon: IconUsers, group: "admin", show: ({ caps }) => caps.can_monitor || caps.has_team },
+  { key: "structure", href: "/dashboard/structure", icon: IconBuildingSkyscraper, group: "admin", show: ({ caps }) => caps.is_admin },
+  { key: "auditLog", href: "/dashboard/audit-log", icon: IconHistory, group: "admin", show: isOversight },
+  { key: "settings", href: "/dashboard/settings", icon: IconSettings, group: "admin", show: ({ caps }) => caps.is_admin },
+];
 
-export const NAV_GROUP_ORDER: readonly NavGroup[] = ["main", "kpi", "admin"];
+const GROUPS: readonly NavGroup[] = ["main", "work", "results", "admin"];
 
-export function visibleNavItems(role: string): NavItem[] {
-  return NAV_ITEMS.filter((item) => item.enabled(role));
+/** O'zi dars bermaydigan rahbarda o'z rejasi yo'q: bo'lim "Ish rejalar" deb ataladi. */
+export const visibleNavItems = (viewer: Viewer) =>
+  NAV_ITEMS.filter((item) => item.show(viewer)).map((item) => (item.key === "workPlan" && !viewer.caps.can_teach ? { ...item, key: "teamPlans" } : item));
+
+export function groupedNavItems(viewer: Viewer) {
+  const visible = visibleNavItems(viewer);
+  return GROUPS.map((group) => ({ group, items: visible.filter((item) => item.group === group) })).filter((g) => g.items.length > 0);
 }
-
-export const ATTENTION_BADGE_KEYS = new Set(["arizalar", "governance"]);
 
 export function isNavItemActive(pathname: string, href: string): boolean {
   return pathname === href || (href !== "/dashboard" && pathname.startsWith(`${href}/`));
-}
-
-export function groupedNavItems(role: string): { group: NavGroup; items: NavItem[] }[] {
-  const visible = visibleNavItems(role);
-  return NAV_GROUP_ORDER.map((group) => ({ group, items: visible.filter((item) => item.group === group) })).filter(
-    (g) => g.items.length > 0,
-  );
 }

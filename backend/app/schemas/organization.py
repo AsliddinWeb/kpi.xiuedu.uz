@@ -1,18 +1,30 @@
-from pydantic import BaseModel, ConfigDict, Field
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.models.department import DepartmentType
 
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
+
 
 class PositionCreate(BaseModel):
-    title: str = Field(min_length=1)
+    title: Name
     bonus_fund: float | None = Field(default=None, ge=0)
-    minimal_score: float | None = Field(default=None, ge=0)
+    minimal_score: float | None = Field(default=None, ge=0, le=110)
 
 
 class PositionUpdate(BaseModel):
-    title: str | None = Field(default=None, min_length=1)
+    title: Name | None = None
     bonus_fund: float | None = Field(default=None, ge=0)
-    minimal_score: float | None = Field(default=None, ge=0)
+    minimal_score: float | None = Field(default=None, ge=0, le=110)
+
+
+class PositionNorm(BaseModel):
+    """Bir nomdagi lavozimning barcha kafedralardagi me'yori."""
+
+    title: str = Field(min_length=1, max_length=255)
+    minimal_score: float | None = Field(default=None, ge=0, le=110)
+    teacher_count: int = 0
 
 
 class PositionOut(BaseModel):
@@ -31,13 +43,13 @@ class PositionOut(BaseModel):
 
 
 class DepartmentCreate(BaseModel):
-    name: str = Field(min_length=1)
+    name: Name
     department_type: DepartmentType = DepartmentType.administrative
     parent_department_id: int | None = None
 
 
 class DepartmentUpdate(BaseModel):
-    name: str | None = Field(default=None, min_length=1)
+    name: Name | None = None
     department_type: DepartmentType | None = None
     parent_department_id: int | None = None
 

@@ -15,10 +15,10 @@ def _configure_hemis(monkeypatch):
     monkeypatch.setattr(auth_api.settings, "frontend_base_url", "http://testserver")
 
 
-def test_hemis_login_unconfigured_returns_503(client, monkeypatch):
+def test_hemis_login_unconfigured_explains_on_login_page(client, monkeypatch):
     monkeypatch.setattr(auth_api.settings, "hemis_client_id", "")
     resp = client.get("/api/v1/auth/hemis/login", follow_redirects=False)
-    assert resp.status_code == 503
+    assert resp.headers["location"] == "http://testserver/login?error=hemis_not_configured"
 
 
 def test_hemis_login_redirects_to_authorize_url_with_state_cookie(client):
@@ -79,7 +79,7 @@ def test_hemis_callback_creates_new_user_and_sets_session(client, db_session, mo
     assert resp.status_code in (302, 307)
     assert resp.headers["location"] == "http://testserver/dashboard"
     assert "access_token" in resp.cookies
-    assert "refresh_token" in resp.cookies
+    assert "session_refresh" in resp.cookies
 
     user = db_session.query(User).filter(User.hemis_uuid == "hemis-uuid-1").first()
     assert user is not None
@@ -91,9 +91,8 @@ def test_hemis_callback_creates_new_user_and_sets_session(client, db_session, mo
     assert user.hemis_phone == "+998901234567"
 
 
-def test_hemis_callback_links_existing_user_by_email_without_changing_role(client, db_session, seed_users, monkeypatch):
-    existing = seed_users["manager"]
-    assert existing.role.value == "manager"
+def test_hemis_callback_links_employee_by_email(client, db_session, seed_users, monkeypatch):
+    existing = seed_users["employee"]
 
     monkeypatch.setattr(auth_api, "exchange_code_for_token", lambda code: "fake-access-token")
     monkeypatch.setattr(
@@ -115,7 +114,7 @@ def test_hemis_callback_links_existing_user_by_email_without_changing_role(clien
     db_session.refresh(existing)
     assert existing.hemis_uuid == "hemis-uuid-manager"
     assert existing.auth_provider.value == "hemis"
-    assert existing.role.value == "manager"
+    assert existing.role.value == "employee"
 
     total_users = db_session.query(User).count()
     assert db_session.query(User).filter(User.email == existing.email).count() == 1
@@ -137,3 +136,44 @@ def test_hemis_callback_provider_error_redirects_without_creating_user(client, d
     assert resp.status_code in (302, 307)
     assert resp.headers["location"] == "http://testserver/login?error=hemis_failed"
     assert db_session.query(User).count() == before
+
+
+def _callback(client, monkeypatch, profile):
+    monkeypatch.setattr(auth_api, "exchange_code_for_token", lambda code: "t")
+    monkeypatch.setattr(auth_api, "fetch_hemis_profile", lambda token: profile)
+    client.cookies.set("hemis_oauth_state", "s")
+    return client.get("/api/v1/auth/hemis/callback?code=c&state=s", follow_redirects=False).headers["location"]
+
+
+@pytest.mark.parametrize("role", ["manager", "admin", "super_admin"])
+def test_privileged_account_is_never_taken_over_by_email(client, db_session, seed_users, monkeypatch, role):
+    """HEMIS'da emailini rahbarnikiga almashtirgan odam uning hisobiga kira olmaydi."""
+    victim = seed_users[role]
+    location = _callback(client, monkeypatch, {"uuid": "evil", "email": victim.email, "firstname": "X"})
+    assert location.endswith("/login?error=hemis_conflict") and "access_token" not in client.cookies
+    db_session.refresh(victim)
+    assert victim.hemis_uuid is None
+
+
+def test_privileged_account_links_by_employee_number(client, db_session, seed_users, monkeypatch):
+    rector = seed_users["manager"]
+    rector.hemis_employee_id_number = "777"
+    db_session.commit()
+    location = _callback(client, monkeypatch, {"uuid": "u-7", "employee_id_number": "777", "email": "boshqa@xiuedu.uz", "firstname": "R"})
+    assert location.endswith("/dashboard")
+    db_session.refresh(rector)
+    assert rector.hemis_uuid == "u-7" and rector.role.value == "manager"
+
+
+def test_students_and_anonymous_profiles_are_refused(client, db_session, monkeypatch):
+    assert _callback(client, monkeypatch, {"uuid": "st", "type": "student"}).endswith("error=hemis_student")
+    assert _callback(client, monkeypatch, {"email": "a@b.uz"}).endswith("error=hemis_conflict")
+    assert db_session.query(User).count() == 0
+
+
+def test_hemis_login_also_asks_for_totp(client, db_session, seed_users, monkeypatch):
+    user = seed_users["employee"]
+    user.hemis_uuid, user.totp_enabled = "u-1", True
+    db_session.commit()
+    assert _callback(client, monkeypatch, {"uuid": "u-1", "firstname": "E"}).endswith("/login?step=totp")
+    assert "access_token" not in client.cookies

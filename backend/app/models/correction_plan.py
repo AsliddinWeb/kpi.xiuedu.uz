@@ -10,6 +10,7 @@ from app.db.base import Base
 
 
 class CorrectionPlanStage(str, enum.Enum):
+    individual_plan = "individual_plan"
     load_reduction = "load_reduction"
     warning = "warning"
     termination = "termination"
@@ -42,5 +43,6 @@ class CorrectionPlan(Base):
     target_months: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
     deadline_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     min_score_met: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    resolution_comment: Mapped[str | None] = mapped_column(Text, nullable=True)
     load_restored: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     positive_dynamics: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

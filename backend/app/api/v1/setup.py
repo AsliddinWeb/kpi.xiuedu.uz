@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import require_role
 from app.core.i18n import get_locale, t
-from app.core.security import hash_password
+from app.core.security import hash_password, password_problem
 from app.db.session import get_db
 from app.models.company_settings import CompanySettings
 from app.models.department import Department
@@ -23,18 +23,13 @@ from app.schemas.setup import (
     SetupStatus,
 )
 from app.services.audit import log_action
+from app.services.files import IMAGE_EXTENSIONS, read_checked
 
 router = APIRouter(prefix="/setup", tags=["setup"])
 
 LOGO_DIR = Path("/data/company-logo")
 # Shares the same volume as the logo (no separate volume/mount needed) - just a subdirectory.
 COVER_DIR = Path("/data/company-logo/cover")
-LOGO_CONTENT_TYPES = {
-    "image/png": "png",
-    "image/jpeg": "jpg",
-    "image/webp": "webp",
-    "image/svg+xml": "svg",
-}
 MAX_LOGO_SIZE = 5 * 1024 * 1024
 MAX_COVER_SIZE = 8 * 1024 * 1024
 
@@ -76,14 +71,18 @@ def complete_setup(
             db.add(Position(department_id=department.id, title=pos_in.title))
 
     if payload.admin is not None:
-        existing_admin = db.scalar(select(User).where(User.email == payload.admin.email))
+        problem = password_problem(payload.admin.password, payload.admin.email, payload.admin.full_name)
+        if problem:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=t(problem, locale))
+        existing_admin = db.scalar(select(User).where(User.email == payload.admin.email.lower()))
         if existing_admin is None:
             db.add(
                 User(
-                    email=payload.admin.email,
+                    email=payload.admin.email.lower(),
                     password_hash=hash_password(payload.admin.password),
                     full_name=payload.admin.full_name,
                     role=UserRole.admin,
+                    must_change_password=True,
                 )
             )
 
@@ -131,30 +130,25 @@ def update_company(
 
 
 async def _write_image_file(
-    file: UploadFile, locale: str, *, directory: Path, stem: str, max_size: int, serve_path: str
+    file: UploadFile, request: Request, *, directory: Path, stem: str, max_size: int, serve_path: str
 ) -> str:
     """Validates and writes an uploaded image to `directory/{stem}.{ext}`, returning the
     URL to serve it from. Shared by the logo and the public-homepage cover image."""
-    extension = LOGO_CONTENT_TYPES.get(file.content_type or "")
-    if extension is None:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=t("logo_invalid_type", locale))
-
-    data = await file.read()
-    if len(data) > max_size:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=t("logo_too_large", locale))
+    # SVG ichida skript bo'lishi mumkin, shuning uchun faqat rastr rasm qabul qilinadi.
+    extension, data = await read_checked(file, request, allowed=IMAGE_EXTENSIONS, max_size=max_size)
 
     directory.mkdir(parents=True, exist_ok=True)
     for stale in directory.glob(f"{stem}.*"):
         stale.unlink(missing_ok=True)
-    (directory / f"{stem}.{extension}").write_bytes(data)
+    (directory / f"{stem}{extension}").write_bytes(data)
 
     return f"{serve_path}?v={int(datetime.now(timezone.utc).timestamp())}"
 
 
-async def _write_logo_file(file: UploadFile, locale: str) -> str:
+async def _write_logo_file(file: UploadFile, request: Request) -> str:
     return await _write_image_file(
         file,
-        locale,
+        request,
         directory=LOGO_DIR,
         stem="logo",
         max_size=MAX_LOGO_SIZE,
@@ -162,10 +156,10 @@ async def _write_logo_file(file: UploadFile, locale: str) -> str:
     )
 
 
-async def _write_cover_file(file: UploadFile, locale: str) -> str:
+async def _write_cover_file(file: UploadFile, request: Request) -> str:
     return await _write_image_file(
         file,
-        locale,
+        request,
         directory=COVER_DIR,
         stem="cover",
         max_size=MAX_COVER_SIZE,
@@ -184,8 +178,7 @@ async def upload_setup_logo(
     back the URL for the wizard to carry in its local state and submit as
     `logo_url` in the final /setup/complete payload - same storage/serving path as
     the post-setup Settings-page upload, just without requiring the row upfront."""
-    locale = get_locale(request)
-    logo_url = await _write_logo_file(file, locale)
+    logo_url = await _write_logo_file(file, request)
     return LogoUploadResponse(logo_url=logo_url)
 
 
@@ -196,12 +189,11 @@ async def upload_company_logo(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role("super_admin", "admin")),
 ) -> CompanySettingsOut:
-    locale = get_locale(request)
     company = db.scalar(select(CompanySettings))
     if company is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
 
-    company.logo_url = await _write_logo_file(file, locale)
+    company.logo_url = await _write_logo_file(file, request)
 
     log_action(db, current_user.id, "update", "company_settings", company.id)
     db.commit()
@@ -247,12 +239,11 @@ async def upload_company_cover_image(
 ) -> CompanySettingsOut:
     """The public homepage's hero background photo (e.g. a photo of the campus
     building) - separate from the logo, set from the Settings page."""
-    locale = get_locale(request)
     company = db.scalar(select(CompanySettings))
     if company is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
 
-    company.cover_image_url = await _write_cover_file(file, locale)
+    company.cover_image_url = await _write_cover_file(file, request)
 
     log_action(db, current_user.id, "update", "company_settings", company.id)
     db.commit()

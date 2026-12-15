@@ -21,6 +21,7 @@ class Department(Base):
     department_type: Mapped[DepartmentType] = mapped_column(
         SAEnum(DepartmentType, name="department_type"), nullable=False, default=DepartmentType.administrative
     )
+    hemis_id: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
     parent_department_id: Mapped[int | None] = mapped_column(ForeignKey("departments.id"), nullable=True)
 
     parent: Mapped["Department | None"] = relationship("Department", remote_side=[id])

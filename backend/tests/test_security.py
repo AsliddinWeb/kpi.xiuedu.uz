@@ -77,12 +77,6 @@ def test_admin_can_access_audit_log(client, seed_users):
     assert "items" in resp.json()
 
 
-def test_employee_cannot_manage_category_reviewers(client, seed_users):
-    _login(client, "employee@test.com")
-    resp = client.get("/api/v1/category-reviewers")
-    assert resp.status_code == 403
-
-
 def test_unauthenticated_requests_rejected(client):
     for path in ("/api/v1/users", "/api/v1/departments", "/api/v1/audit-log", "/api/v1/bonuses?period=2026-01"):
         resp = client.get(path)

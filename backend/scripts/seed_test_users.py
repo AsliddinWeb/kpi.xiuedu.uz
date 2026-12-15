@@ -12,7 +12,10 @@ sys.path.append(str(Path(__file__).resolve().parents[1]))
 
 import app.main  # noqa: E402,F401  ensures every model is imported so User's FKs resolve
 from app.core.security import hash_password  # noqa: E402
+from app.core.config import settings  # noqa: E402
 from app.db.base import SessionLocal  # noqa: E402
+from app.nizom.definition import INTERNATIONAL, METHODICAL, SCIENCE, SOCIAL  # noqa: E402
+from app.models.category_responsible import CategoryResponsible  # noqa: E402
 from app.models.user import User, UserRole  # noqa: E402
 
 PASSWORD = "Password123!"
@@ -32,10 +35,17 @@ SEED_USERS = [
         full_name="Xalqaro Hamkorlik Prorektori",
         role=UserRole.prorektor_xalqaro,
     ),
+    dict(email="sifat.nazorati@example.com", full_name="Sifat Nazorati", role=UserRole.quality_control),
+    dict(email="masul.oquv@example.com", full_name="O'quv-uslubiy Mas'uli", role=UserRole.employee, category=METHODICAL),
+    dict(email="masul.ilmiy@example.com", full_name="Ilmiy Ishlar Mas'uli", role=UserRole.employee, category=SCIENCE),
+    dict(email="masul.xalqaro@example.com", full_name="Xalqaro Aloqalar Mas'uli", role=UserRole.employee, category=INTERNATIONAL),
+    dict(email="masul.manaviyat@example.com", full_name="Ma'naviyat Mas'uli", role=UserRole.employee, category=SOCIAL),
 ]
 
 
 def run() -> None:
+    if settings.is_production:
+        raise SystemExit("Sinov hisoblari production'da yaratilmaydi")
     db = SessionLocal()
     try:
         manager = db.query(User).filter(User.email == "manager@example.com").first()
@@ -50,11 +60,13 @@ def run() -> None:
                 full_name=data["full_name"],
                 role=data["role"],
             )
-            if data["role"] == UserRole.employee and manager is not None:
+            if data["role"] == UserRole.employee and "category" not in data and manager is not None:
                 user.manager_id = manager.id
 
             db.add(user)
             db.flush()
+            if "category" in data:
+                db.add(CategoryResponsible(category_code=data["category"], user_id=user.id))
 
             if data["role"] == UserRole.manager:
                 manager = user

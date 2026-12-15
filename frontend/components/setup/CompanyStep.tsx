@@ -8,7 +8,7 @@ import {
   IconTag,
   IconTrash,
   IconUpload,
-} from "@tabler/icons-react";
+} from "@/components/icons";
 import { useLocale, useTranslations } from "next-intl";
 import { useRef, useState, type ChangeEvent } from "react";
 
@@ -19,7 +19,7 @@ type Props = {
   onChange: (patch: Partial<CompanyData>) => void;
 };
 
-const ACCEPTED_LOGO_TYPES = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
+const ACCEPTED_LOGO_TYPES = ["image/png", "image/jpeg", "image/webp"];
 const MAX_LOGO_BYTES = 5 * 1024 * 1024;
 
 export default function CompanyStep({ data, onChange }: Props) {
@@ -73,7 +73,7 @@ export default function CompanyStep({ data, onChange }: Props) {
 
   return (
     <div className="space-y-4">
-      <h2 className="text-sm font-semibold text-text-1">{t("heading")}</h2>
+      <h2 className="text-base font-bold tracking-tight text-text-1">{t("heading")}</h2>
       <div className="space-y-1.5">
         <label className="text-sm font-medium text-text-2" htmlFor="companyName">
           {t("name")}
@@ -81,7 +81,7 @@ export default function CompanyStep({ data, onChange }: Props) {
         <div className="group flex items-center gap-2.5 rounded-xl border border-border bg-bg px-3.5 py-3 transition-all focus-within:border-accent focus-within:ring-4 focus-within:ring-accent-soft">
           <IconBuildingSkyscraper
             size={17}
-            stroke={1.75}
+
             className="shrink-0 text-text-3 transition-colors group-focus-within:text-accent"
           />
           <input
@@ -101,7 +101,7 @@ export default function CompanyStep({ data, onChange }: Props) {
         <div className="group flex items-center gap-2.5 rounded-xl border border-border bg-bg px-3.5 py-3 transition-all focus-within:border-accent focus-within:ring-4 focus-within:ring-accent-soft">
           <IconTag
             size={17}
-            stroke={1.75}
+
             className="shrink-0 text-text-3 transition-colors group-focus-within:text-accent"
           />
           <input
@@ -132,7 +132,7 @@ export default function CompanyStep({ data, onChange }: Props) {
               />
             ) : (
               <span className="text-base font-bold text-text-3">
-                {initial ?? <IconBuilding size={18} stroke={1.5} />}
+                {initial ?? <IconBuilding size={18} />}
               </span>
             )}
           </div>
@@ -144,7 +144,7 @@ export default function CompanyStep({ data, onChange }: Props) {
                 disabled={uploading}
                 className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-text-1 transition-colors hover:border-accent hover:text-accent disabled:opacity-50"
               >
-                <IconUpload size={14} stroke={2} />
+                <IconUpload size={14} />
                 {showLogo ? t("logoReplace") : t("logoUpload")}
               </button>
               {showLogo && (
@@ -157,7 +157,7 @@ export default function CompanyStep({ data, onChange }: Props) {
                   disabled={uploading}
                   className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-danger transition-colors hover:border-danger disabled:opacity-50"
                 >
-                  <IconTrash size={14} stroke={2} />
+                  <IconTrash size={14} />
                   {t("logoRemove")}
                 </button>
               )}
@@ -165,7 +165,7 @@ export default function CompanyStep({ data, onChange }: Props) {
             <p className="text-xs text-text-3">{t("logoHint")}</p>
             {logoError && (
               <p className="flex items-center gap-1.5 text-xs text-danger">
-                <IconAlertTriangle size={12} stroke={1.75} />
+                <IconAlertTriangle size={12} />
                 {logoError}
               </p>
             )}

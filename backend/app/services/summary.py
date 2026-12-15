@@ -7,8 +7,7 @@ from app.models.kpi_result import KpiResult
 from app.models.position import Position
 from app.models.user import User
 from app.models.work_plan import WorkPlan
-from app.models.work_plan_item import WorkPlanItem
-from app.services.work_plan import evaluate_item_fulfillment
+from app.services.work_plan import RUNNING, classify, evaluate
 
 
 def _user_row(user: User, result: KpiResult | None) -> dict:
@@ -23,7 +22,7 @@ def _user_row(user: User, result: KpiResult | None) -> dict:
 
 def build_semester_review(db: Session, period: str, half: int) -> dict:
     """Nizom-feedback band 6: biannual (chorak-juftlik) rollup for one period."""
-    users = db.scalars(select(User).where(User.kpi_template_id.is_not(None))).all()
+    users = db.scalars(select(User).where(User.kpi_template_id.is_not(None), User.is_active.is_(True))).all()
     results = {r.user_id: r for r in db.scalars(select(KpiResult).where(KpiResult.period == period)).all()}
 
     rows = [_user_row(u, results.get(u.id)) for u in users]
@@ -56,7 +55,7 @@ def build_semester_review(db: Session, period: str, half: int) -> dict:
 def build_year_end(db: Session, academic_year: str) -> dict:
     """Nizom-feedback band 7: the large May year-end rollup - full ranking, work-plan
     fulfillment across the year's work plans, and correction-plan outcomes."""
-    users = db.scalars(select(User).where(User.kpi_template_id.is_not(None))).all()
+    users = db.scalars(select(User).where(User.kpi_template_id.is_not(None), User.is_active.is_(True))).all()
     results = {r.user_id: r for r in db.scalars(select(KpiResult).where(KpiResult.period == academic_year)).all()}
 
     ranking = sorted(
@@ -65,13 +64,13 @@ def build_year_end(db: Session, academic_year: str) -> dict:
         reverse=True,
     )
 
-    plans = db.scalars(select(WorkPlan).where(WorkPlan.period == academic_year)).all()
+    plans = db.scalars(select(WorkPlan).where(WorkPlan.period == academic_year, WorkPlan.status.in_(RUNNING))).all()
     fulfillment_counts = {"under": 0, "met": 0, "exceeded": 0}
+    trees = {}
     for plan in plans:
-        items = db.scalars(select(WorkPlanItem).where(WorkPlanItem.work_plan_id == plan.id)).all()
-        for item in items:
-            classification = evaluate_item_fulfillment(db, item, plan.user_id, plan.period)["classification"]
-            fulfillment_counts[classification] += 1
+        for item in evaluate(db, plan, db.get(User, plan.user_id), trees).items:
+            if item.state == "active":
+                fulfillment_counts[classify(item)] += 1
 
     year_correction_plans = db.scalars(
         select(CorrectionPlan).where(CorrectionPlan.period == academic_year)
@@ -92,7 +91,7 @@ def build_early_warning(db: Session, period: str) -> dict:
     """Nizom 3.3: flags users whose current-period score is below their position's
     minimal_score. Does NOT auto-create a CorrectionPlan - a human reviews and decides
     (see plan Faza 9)."""
-    users = db.scalars(select(User).where(User.position_id.is_not(None), User.kpi_template_id.is_not(None))).all()
+    users = db.scalars(select(User).where(User.position_id.is_not(None), User.kpi_template_id.is_not(None), User.is_active.is_(True))).all()
     positions = {p.id: p for p in db.scalars(select(Position)).all()}
     results = {r.user_id: r for r in db.scalars(select(KpiResult).where(KpiResult.period == period)).all()}
 

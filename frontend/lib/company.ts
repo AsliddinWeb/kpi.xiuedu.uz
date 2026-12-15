@@ -12,7 +12,7 @@ export type CompanySettings = {
 };
 
 export const getCompanySettings = cache(async (locale: string): Promise<CompanySettings | null> => {
-  const cookieStore = cookies();
+  const cookieStore = await cookies();
   const internalApiUrl = process.env.INTERNAL_API_URL ?? "http://backend:8000";
 
   const res = await fetch(`${internalApiUrl}/api/v1/setup/company`, {

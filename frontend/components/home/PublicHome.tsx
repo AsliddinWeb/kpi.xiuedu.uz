@@ -1,297 +1,155 @@
-import {
-  IconArrowRight,
-  IconBan,
-  IconBellRinging,
-  IconCertificate,
-  IconChartBar,
-  IconCircleCheck,
-  IconClockHour4,
-  IconFileUpload,
-  IconShieldCheck,
-  IconTrophy,
-} from "@tabler/icons-react";
+import { IconArrowRight, IconAward, IconChecklist, IconFileUpload, IconUserStar } from "@/components/icons";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
-import AnimatedNumber from "@/components/home/AnimatedNumber";
-import ScrollReveal from "@/components/home/ScrollReveal";
-import StatCard from "@/components/dashboard/StatCard";
 import TopRightControls from "@/components/TopRightControls";
+import CountUp from "@/components/ui/CountUp";
+import { Avatar, EmptyState, IconTile, Progress } from "@/components/ui/kit";
+import ScoreRing from "@/components/ui/ScoreRing";
 import type { CompanySettings } from "@/lib/company";
+import { fmtScore } from "@/lib/format";
 import type { PublicLeaderboardRow, PublicStats } from "@/lib/public";
 import type { Theme } from "@/lib/theme-config";
+import { CATEGORY_ICON, categoryColor, tone } from "@/lib/tones";
+import type { CategoryCode, Track } from "@/lib/types";
 
-const STEP_ICONS = [IconFileUpload, IconShieldCheck, IconChartBar];
+const STEPS = [
+  { key: "upload", icon: IconFileUpload, color: "var(--c-methodical)" },
+  { key: "review", icon: IconChecklist, color: "var(--c-science)" },
+  { key: "score", icon: IconAward, color: "var(--c-international)" },
+  { key: "leaders", icon: IconUserStar, color: "var(--c-leadership)" },
+] as const;
+/** Nizomdagi «Ilmiy darajali va unvonlilar» jadvalining ulushlari: halqa yoylari shunga mos bo'linadi. */
+const SHARES: [CategoryCode, number][] = [["methodical", 36], ["international", 10], ["science", 34], ["social", 20], ["leadership", 10]];
 
-type StepItem = { title: string; body: string };
+export function BrandMark({ company, name }: { company: CompanySettings | null; name: string }) {
+  return (
+    <span className="flex min-w-0 items-center gap-3">
+      {company?.logo_url ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={company.logo_url} alt="" className="h-11 w-11 shrink-0 rounded-[14px] bg-white object-contain p-1 shadow-sm" />
+      ) : (
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-accent text-base font-bold text-white">{name.charAt(0).toUpperCase()}</span>
+      )}
+      <span className="truncate text-base font-bold tracking-tight">{name}</span>
+    </span>
+  );
+}
 
-export default async function PublicHome({
-  theme,
-  company,
-  stats,
-  leaderboard,
-  authenticated,
-}: {
-  theme: Theme;
-  company: CompanySettings | null;
-  stats: PublicStats | null;
-  leaderboard: PublicLeaderboardRow[];
-  authenticated: boolean;
-}) {
-  const t = await getTranslations("home");
-  const brandName = company?.name ?? "XIU KPI";
-  const brandInitial = brandName.charAt(0).toUpperCase();
-  const year = new Date().getFullYear();
-  const steps = t.raw("steps.items") as StepItem[];
-  const primaryHref = authenticated ? "/dashboard" : "/login";
-  const primaryLabel = authenticated ? t("nav.dashboardCta") : t("nav.cta");
+export default async function PublicHome({ theme, company, stats, leaderboard, authenticated }: { theme: Theme; company: CompanySettings | null; stats: PublicStats | null; leaderboard: PublicLeaderboardRow[]; authenticated: boolean }) {
+  const [t, tt, tc, td] = await Promise.all([getTranslations("home"), getTranslations("track"), getTranslations("category"), getTranslations("doc")]);
+  const name = company?.name ?? t("brand");
+  const cover = company?.cover_image_url;
 
   return (
-    <div className="min-h-screen bg-bg">
-      <header className="mx-auto flex h-16 max-w-7xl items-center justify-between px-5 sm:px-8">
-        <div className="flex min-w-0 items-center gap-2.5">
-          {company?.logo_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={company.logo_url}
-              alt={brandName}
-              className="h-8 w-8 shrink-0 rounded-lg border border-border bg-surface object-contain p-1"
-            />
-          ) : (
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-accent to-[#3646c9] text-sm font-bold text-white">
-              {brandInitial}
+    <div className="min-h-screen bg-bg p-2.5 text-text-1 sm:p-3">
+      <section className="ink-panel dark rounded-xl">
+        {cover && <div aria-hidden className="absolute inset-0 -z-10 bg-cover bg-center opacity-20" style={{ backgroundImage: `url("${cover}")` }} />}
+        <header className="mx-auto flex h-20 max-w-6xl items-center justify-between gap-3 px-5 text-white">
+          <BrandMark company={company} name={name} />
+          <TopRightControls theme={theme} authenticated={authenticated} className="flex shrink-0 items-center gap-1" />
+        </header>
+        <div className="page-enter">
+          <div className="mx-auto grid max-w-6xl items-center gap-x-10 gap-y-14 px-5 pb-16 pt-8 sm:pb-24 sm:pt-12 lg:grid-cols-[1.15fr_1fr]">
+            <div className="min-w-0">
+              <p className="text-[15px] font-semibold text-sidebar-accent">{td("org")}</p>
+              <h1 className="mt-4 break-words text-[2rem] font-extrabold leading-[1.08] tracking-[-0.045em] text-white sm:text-[3.35rem]">{t("headline")}</h1>
+              <p className="mt-6 max-w-xl text-pretty text-lg leading-relaxed text-white/75">{t("subtext")}</p>
+              <div className="mt-9 flex flex-wrap items-center gap-x-7 gap-y-4">
+                <Link href={authenticated ? "/dashboard" : "/login"} className="group inline-flex h-[3.25rem] items-center gap-2.5 rounded-sm bg-sidebar-accent px-7 text-[15px] font-bold text-[#2b1c05] outline-none transition-transform duration-300 hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-white active:scale-[0.98]">
+                  {t(authenticated ? "openDashboard" : "signIn")}
+                  <IconArrowRight size={17} className="transition-transform duration-300 group-hover:translate-x-1" />
+                </Link>
+                <a href="#reyting" className="text-[15px] font-semibold text-white/85 underline-offset-8 hover:text-white hover:underline">{t("seeRanking")}</a>
+              </div>
             </div>
-          )}
-          <span className="truncate text-[15px] font-semibold tracking-tight text-text-1">{brandName}</span>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <TopRightControls
-            theme={theme}
-            authenticated={authenticated}
-            className="flex items-center gap-1 rounded-lg border border-border bg-surface p-1"
-          />
-          <Link
-            href={primaryHref}
-            className="flex items-center rounded-lg bg-accent px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#3646c9] sm:px-4"
-          >
-            {primaryLabel}
-          </Link>
-        </div>
-      </header>
-
-      {company?.cover_image_url ? (
-        <section
-          className="relative flex h-[26rem] items-center justify-center bg-cover bg-center px-5 text-center sm:h-[30rem]"
-          style={{ backgroundImage: `url(${company.cover_image_url})` }}
-        >
-          <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/45 to-black/25" aria-hidden />
-          <div className="relative">
-            <h1 className="animate-fade-up text-balance text-[1.9rem] font-bold leading-[1.2] tracking-tight text-white sm:text-4xl lg:text-[2.75rem]">
-              {t("hero.headline")}
-            </h1>
-            <p
-              className="animate-fade-up mx-auto mt-4 max-w-xl text-balance text-[15px] leading-relaxed text-white/85"
-              style={{ animationDelay: "70ms" }}
-            >
-              {t("hero.subtext")}
-            </p>
-            <div className="animate-fade-up mt-7 flex flex-wrap items-center justify-center gap-3" style={{ animationDelay: "140ms" }}>
-              <Link
-                href={primaryHref}
-                className="group flex items-center gap-1.5 rounded-lg bg-accent px-5 py-2.5 text-sm font-semibold text-white shadow-lg transition-all hover:-translate-y-0.5 hover:bg-[#3646c9]"
-              >
-                {primaryLabel}
-                <IconArrowRight size={16} stroke={2} className="transition-transform duration-200 group-hover:translate-x-0.5" />
-              </Link>
-              <a
-                href="#leaderboard"
-                className="rounded-lg border border-white/40 bg-white/10 px-5 py-2.5 text-sm font-semibold text-white backdrop-blur-sm transition-colors hover:bg-white/20"
-              >
-                {t("hero.ctaSecondary")}
-              </a>
+            <div className="flex min-w-0 justify-center">
+              <ScoreRing size={400} stroke={15} parts={SHARES.map(([code, max]) => ({ key: code, label: tc(code), value: max, max, color: categoryColor(code) }))}>
+                <CountUp value={110} className="text-6xl font-extrabold leading-none sm:text-7xl tracking-[-0.05em] text-white" />
+                <span className="mt-3 max-w-44 text-sm leading-snug text-white/70">{t("ringLabel")}</span>
+              </ScoreRing>
             </div>
           </div>
+        </div>
+      </section>
+
+      <main className="mx-auto max-w-6xl space-y-24 px-3 py-20 sm:px-5">
+        <section className="view-in">
+          <h2 className="max-w-2xl text-balance text-3xl font-extrabold tracking-[-0.035em] sm:text-4xl">{t("directionsHeading")}</h2>
+          <ul className="mt-8 grid gap-4 sm:grid-cols-6">
+            {SHARES.map(([code], i) => (
+              <li key={code} style={tone(categoryColor(code))} className={`group lift relative overflow-hidden rounded-lg bg-surface p-6 shadow-soft ${i < 2 ? "sm:col-span-3" : "sm:col-span-2"}`}>
+                <IconTile icon={CATEGORY_ICON[code]} size={56} />
+                <h3 className="mt-5 text-lg font-bold tracking-tight">{tc(code)}</h3>
+                <p className="mt-1.5 max-w-md text-[15px] leading-relaxed text-text-2">{t(`directions.${code}`)}</p>
+              </li>
+            ))}
+          </ul>
         </section>
-      ) : (
-        <div className="relative overflow-hidden">
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[36rem] bg-[radial-gradient(65%_85%_at_50%_-10%,var(--accent-soft),transparent)]"
-          />
 
-          <section className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-5 pb-16 pt-8 sm:px-8 sm:pb-24 sm:pt-14 lg:grid-cols-[1.3fr_0.7fr] lg:items-center lg:gap-12">
-            <div>
-              <h1 className="animate-fade-up text-balance text-[2.1rem] font-bold leading-[1.15] tracking-tight text-text-1 sm:text-[2.6rem] lg:text-[2.2rem] xl:text-[2.9rem]">
-                {t("hero.headline")}
-              </h1>
-              <p
-                className="animate-fade-up mt-5 max-w-[46ch] text-balance text-[15px] leading-relaxed text-text-2"
-                style={{ animationDelay: "70ms" }}
-              >
-                {t("hero.subtext")}
-              </p>
-              <div className="animate-fade-up mt-8 flex flex-wrap items-center gap-3" style={{ animationDelay: "140ms" }}>
-                <Link
-                  href={primaryHref}
-                  className="group flex items-center gap-1.5 rounded-lg bg-accent px-5 py-2.5 text-sm font-semibold text-white shadow-[0_4px_14px_-2px_rgba(76,95,238,0.45)] transition-all hover:-translate-y-0.5 hover:bg-[#3646c9] hover:shadow-lg"
-                >
-                  {primaryLabel}
-                  <IconArrowRight size={16} stroke={2} className="transition-transform duration-200 group-hover:translate-x-0.5" />
-                </Link>
-                <a
-                  href="#leaderboard"
-                  className="rounded-lg border border-border bg-surface px-5 py-2.5 text-sm font-semibold text-text-1 transition-colors hover:border-accent/40"
-                >
-                  {t("hero.ctaSecondary")}
-                </a>
-              </div>
-            </div>
+        <section className="view-in">
+          <h2 className="text-3xl font-extrabold tracking-[-0.035em] sm:text-4xl">{t("stepsHeading")}</h2>
+          <ol className="relative mt-10 grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
+            <span aria-hidden className="absolute left-0 right-0 top-8 hidden h-[3px] rounded-full bg-border lg:block" />
+            {STEPS.map(({ key, icon, color }, i) => (
+              <li key={key} style={tone(color)} className="group relative">
+                <span className="relative inline-block rounded-[21px] bg-bg pr-4"><IconTile icon={icon} size={66} /></span>
+                <h3 className="mt-5 text-lg font-bold tracking-tight"><span className="text-tone">{i + 1}.</span> {t(`steps.${key}.title`)}</h3>
+                <p className="mt-1.5 text-[15px] leading-relaxed text-text-2">{t(`steps.${key}.body`)}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
 
-            <div className="animate-fade-up" style={{ animationDelay: "100ms" }}>
-              <div className="relative mx-auto aspect-square w-full max-w-[22rem]">
-                <div className="absolute inset-8 flex flex-col items-center justify-center rounded-[2rem] border border-border bg-gradient-to-br from-accent-soft to-surface p-8 text-center shadow-lg sm:inset-10">
-                  <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-accent text-white shadow-[0_10px_24px_-6px_rgba(76,95,238,0.55)]">
-                    <IconCertificate size={30} stroke={1.6} />
-                  </div>
-                  <p className="mt-5 text-base font-semibold text-text-1">{t("hero.visual.primaryTitle")}</p>
-                  <p className="mt-1.5 text-sm leading-relaxed text-text-2">{t("hero.visual.primaryBody")}</p>
+        {stats && (
+          <section className="view-in rounded-xl bg-surface p-7 shadow-soft sm:p-10">
+            <h2 className="text-xl font-bold tracking-tight">{t("now", { year: stats.academic_year ?? "" })}</h2>
+            <dl className="mt-7 grid grid-cols-2 gap-x-6 gap-y-8 lg:grid-cols-4">
+              {([["statsNew", stats.arizalar_new, "var(--accent)"], ["statsReview", stats.arizalar_in_review, "var(--warning)"], ["statsApproved", stats.arizalar_approved, "var(--success)"], ["statsReturned", stats.arizalar_rejected, "var(--danger)"]] as const).map(([key, value, color]) => (
+                <div key={key} className="flex flex-col-reverse border-l-[3px] pl-5" style={{ borderColor: color }}>
+                  <dt className="mt-2 text-[15px] text-text-2">{t(key)}</dt>
+                  <dd className="text-5xl font-extrabold leading-none tracking-[-0.045em]"><CountUp value={value} /></dd>
                 </div>
-
-                <div className="animate-float-a absolute -right-1 top-4 flex items-center gap-2.5 rounded-2xl border border-border bg-surface px-4 py-3 shadow-lg sm:right-0">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-warning-soft text-warning">
-                    <IconTrophy size={18} stroke={1.75} />
-                  </div>
-                  <span className="whitespace-nowrap text-sm font-semibold text-text-1">{t("hero.visual.badgeRanking")}</span>
-                </div>
-
-                <div className="animate-float-b absolute -left-1 bottom-8 flex items-center gap-2.5 rounded-2xl border border-border bg-surface px-4 py-3 shadow-lg sm:left-0">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-success-soft text-success">
-                    <IconShieldCheck size={18} stroke={1.75} />
-                  </div>
-                  <span className="whitespace-nowrap text-sm font-semibold text-text-1">{t("hero.visual.badgeNizom")}</span>
-                </div>
-              </div>
-            </div>
+              ))}
+            </dl>
           </section>
-        </div>
-      )}
-
-      <section className="mx-auto max-w-7xl px-5 py-14 sm:px-8">
-        <ScrollReveal>
-          <h2 className="mb-6 text-xl font-bold tracking-tight text-text-1 sm:text-2xl">{t("stats.heading")}</h2>
-        </ScrollReveal>
-        <div className="stagger-fade grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard
-            title={t("stats.new")}
-            value={<AnimatedNumber value={stats?.arizalar_new ?? 0} />}
-            icon={IconBellRinging}
-            tone="accent"
-          />
-          <StatCard
-            title={t("stats.inReview")}
-            value={<AnimatedNumber value={stats?.arizalar_in_review ?? 0} />}
-            icon={IconClockHour4}
-            tone="warning"
-          />
-          <StatCard
-            title={t("stats.approved")}
-            value={<AnimatedNumber value={stats?.arizalar_approved ?? 0} />}
-            icon={IconCircleCheck}
-            tone="success"
-          />
-          <StatCard
-            title={t("stats.rejected")}
-            value={<AnimatedNumber value={stats?.arizalar_rejected ?? 0} />}
-            icon={IconBan}
-            tone="danger"
-          />
-        </div>
-      </section>
-
-      <section className="mx-auto max-w-3xl px-5 py-14 sm:px-8 sm:py-20">
-        <ScrollReveal>
-          <h2 className="text-2xl font-bold tracking-tight text-text-1 sm:text-3xl">{t("steps.heading")}</h2>
-        </ScrollReveal>
-        <div className="relative mt-10 space-y-10 border-l border-border pl-8 sm:pl-10">
-          {steps.map((step, i) => {
-            const Icon = STEP_ICONS[i];
-            return (
-              <ScrollReveal key={step.title} delayMs={i * 80} className="relative">
-                <span className="absolute -left-[2.85rem] top-0 flex h-8 w-8 items-center justify-center rounded-full bg-accent-soft text-xs font-bold text-accent sm:-left-[3.35rem]">
-                  {String(i + 1).padStart(2, "0")}
-                </span>
-                <div className="flex items-center gap-2">
-                  {Icon && <Icon size={18} stroke={1.75} className="text-accent" />}
-                  <h3 className="font-semibold text-text-1">{step.title}</h3>
-                </div>
-                <p className="mt-1.5 max-w-[55ch] text-sm leading-relaxed text-text-2">{step.body}</p>
-              </ScrollReveal>
-            );
-          })}
-        </div>
-      </section>
-
-      <section id="leaderboard" className="mx-auto max-w-4xl px-5 py-14 sm:px-8 sm:py-20">
-        <ScrollReveal>
-          <h2 className="text-2xl font-bold tracking-tight text-text-1 sm:text-3xl">{t("leaderboard.heading")}</h2>
-          <p className="mt-1.5 text-sm text-text-2">
-            {t("leaderboard.subtext", { year: stats?.academic_year ?? "" })}
-          </p>
-        </ScrollReveal>
-
-        {leaderboard.length === 0 ? (
-          <ScrollReveal delayMs={80} className="mt-8 rounded-xl border border-dashed border-border px-6 py-14 text-center">
-            <p className="text-sm font-semibold text-text-1">{t("leaderboard.empty")}</p>
-          </ScrollReveal>
-        ) : (
-          <ScrollReveal delayMs={80} className="mt-8 overflow-x-auto rounded-xl border border-border">
-            <table className="w-full min-w-[480px] border-collapse text-left">
-              <thead>
-                <tr className="border-b border-border bg-surface-alt">
-                  <th className="w-12 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-text-3">#</th>
-                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-text-3">{t("leaderboard.fullName")}</th>
-                  <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-text-3">
-                    {t("leaderboard.score")}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {leaderboard.map((row, i) => (
-                  <tr key={`${row.full_name}-${i}`} className="bg-surface transition-colors hover:bg-surface-alt">
-                    <td className="px-4 py-3.5">
-                      <span
-                        className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${
-                          i === 0 ? "bg-accent text-white" : "bg-accent-soft text-accent"
-                        }`}
-                      >
-                        {i + 1}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <p className="text-sm font-semibold text-text-1">{row.full_name}</p>
-                      {row.department_name && <p className="text-xs text-text-3">{row.department_name}</p>}
-                    </td>
-                    <td className="px-4 py-3.5 text-right">
-                      <span className="text-base font-bold tabular-nums text-text-1">{row.total_score}</span>
-                      <span className="ml-1 text-xs text-text-3">/ {row.template_max_score}</span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </ScrollReveal>
         )}
-      </section>
 
-      <footer className="border-t border-border px-5 py-10 sm:px-8">
-        <div className="mx-auto flex max-w-7xl flex-col items-center gap-2 text-center sm:flex-row sm:justify-between sm:text-left">
-          <p className="text-xs text-text-3">
-            {brandName} · {t("footer.tagline")}
-          </p>
-          <p className="text-xs text-text-3">
-            © {year} {brandName}. {t("footer.rights")}.
-          </p>
-        </div>
-      </footer>
+        <section id="reyting" className="view-in scroll-mt-6">
+          <h2 className="text-3xl font-extrabold tracking-[-0.035em] sm:text-4xl">{t("rankingHeading")}</h2>
+          <p className="mb-7 mt-2 text-[15px] text-text-2">{t("rankingHint", { year: stats?.academic_year ?? "" })}</p>
+          <div className="grid items-start gap-5 lg:grid-cols-2">
+            {(["titled", "untitled"] as const).map((track) => <Ranking key={track} title={tt(track)} empty={t("rankingEmpty")} rows={leaderboard.filter((r) => r.track === (track as Track))} />)}
+          </div>
+        </section>
+      </main>
+
+      <footer className="mx-auto max-w-6xl px-5 pb-8 text-sm text-text-2">© {new Date().getFullYear()} {td("org")}</footer>
     </div>
+  );
+}
+
+function Ranking({ title, rows, empty }: { title: string; rows: PublicLeaderboardRow[]; empty: string }) {
+  return (
+    <section className="rounded-lg bg-surface shadow-soft">
+      <h3 className="px-6 pb-2 pt-5 text-base font-bold tracking-tight">{title}</h3>
+      {rows.length === 0 ? (
+        <EmptyState icon={IconAward} title={empty} />
+      ) : (
+        <ol className="px-3 pb-3">
+          {rows.map((row, i) => (
+            <li key={`${row.full_name}-${i}`} className="flex items-center gap-3.5 rounded px-3 py-2.5">
+              <span className={`w-5 text-center font-extrabold ${i < 3 ? "text-accent" : "text-text-3"}`}>{i + 1}</span>
+              <Avatar name={row.full_name} size={40} />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-semibold leading-snug">{row.full_name}</span>
+                <span className="block text-[13px] text-text-2">{row.department_name}</span>
+              </span>
+              <Progress value={row.total_score} max={row.template_max_score} className="hidden h-2 w-24 sm:block" />
+              <b className="w-12 text-right text-lg font-extrabold tracking-tight">{fmtScore(row.total_score)}</b>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
   );
 }

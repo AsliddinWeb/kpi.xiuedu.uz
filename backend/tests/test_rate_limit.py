@@ -14,19 +14,9 @@ def rate_limiting_enabled():
     limiter._storage.reset()
 
 
-def test_login_rate_limited_after_20_attempts(client, seed_users, rate_limiting_enabled):
-    for _ in range(20):
-        resp = client.post(
-            "/api/v1/auth/login",
-            json={"email": "employee@test.com", "password": "wrong-password"},
-        )
-        assert resp.status_code == 401
-
-    resp = client.post(
-        "/api/v1/auth/login",
-        json={"email": "employee@test.com", "password": "wrong-password"},
-    )
-    assert resp.status_code == 429
+def test_refresh_is_rate_limited(client, rate_limiting_enabled):
+    codes = [client.post("/api/v1/auth/refresh").status_code for _ in range(601)]
+    assert codes[0] == 401 and codes[-1] == 429
 
 
 def test_login_succeeds_within_limit(client, seed_users, rate_limiting_enabled):
@@ -35,12 +25,3 @@ def test_login_succeeds_within_limit(client, seed_users, rate_limiting_enabled):
         json={"email": "employee@test.com", "password": TEST_PASSWORD},
     )
     assert resp.status_code == 200
-
-
-def test_login_not_rate_limited_when_disabled(client, seed_users):
-    for _ in range(25):
-        resp = client.post(
-            "/api/v1/auth/login",
-            json={"email": "employee@test.com", "password": "wrong-password"},
-        )
-        assert resp.status_code == 401

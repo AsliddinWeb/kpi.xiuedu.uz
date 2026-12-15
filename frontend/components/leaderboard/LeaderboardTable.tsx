@@ -1,193 +1,112 @@
 "use client";
 
-import { IconCrown, IconGauge, IconMedal, IconStack3, IconStar, IconTrophy, IconUsersGroup } from "@tabler/icons-react";
-import { useLocale, useTranslations } from "next-intl";
-import { useMemo, useState } from "react";
-import StatCard from "@/components/dashboard/StatCard";
+import { IconTrophyOff } from "@/components/icons";
+import { useTranslations } from "next-intl";
+import { useRouter } from "next/navigation";
+import Segmented from "@/components/ui/Segmented";
+import CountUp from "@/components/ui/CountUp";
+import { Avatar, Card, EmptyState, inputClass, Pill, Progress } from "@/components/ui/kit";
 import type { LeaderboardRow } from "@/lib/dashboard";
-import type { KpiTemplate } from "@/lib/kpiTemplates";
-
-const RANK_META = [
-  { icon: IconCrown, tone: "bg-[#f5b301] text-white", ring: "ring-2 ring-[#f5b301]" },
-  { icon: IconMedal, tone: "bg-[#9aa4b2] text-white", ring: "ring-2 ring-[#9aa4b2]" },
-  { icon: IconMedal, tone: "bg-[#c9834a] text-white", ring: "ring-2 ring-[#c9834a]" },
-];
+import { fmtScore } from "@/lib/format";
+import type { TemplateSummary } from "@/lib/types";
 
 export default function LeaderboardTable({
   templates,
-  initialTemplateId,
-  initialPeriod,
-  initialRows,
+  selected,
+  rows,
   currentUserId,
 }: {
-  templates: KpiTemplate[];
-  initialTemplateId: number;
-  initialPeriod: string;
-  initialRows: LeaderboardRow[];
+  templates: TemplateSummary[];
+  selected: TemplateSummary;
+  rows: LeaderboardRow[];
   currentUserId: number;
 }) {
-  const locale = useLocale();
   const t = useTranslations("leaderboard");
+  const tt = useTranslations("track");
+  const router = useRouter();
+  const go = (template?: TemplateSummary) => template && router.push(`/dashboard/leaderboard?template=${template.id}`, { scroll: false });
 
-  const [templateId, setTemplateId] = useState<string>(String(initialTemplateId));
-  const [period, setPeriod] = useState(initialPeriod);
-  const [rows, setRows] = useState<LeaderboardRow[]>(initialRows);
-  const [loading, setLoading] = useState(false);
+  const years = [...new Set(templates.map((x) => x.academic_year))];
+  const tracks = templates.filter((x) => x.academic_year === selected.academic_year);
+  const own = rows.findIndex((r) => r.user_id === currentUserId);
 
-  const selectedTemplate = templates.find((tpl) => String(tpl.id) === templateId);
-  const academicYears = useMemo(
-    () => Array.from(new Set(templates.map((tpl) => tpl.academic_year))).sort().reverse(),
-    [templates],
-  );
-
-  async function load(nextTemplateId: string, nextPeriod: string) {
-    if (!nextTemplateId || !nextPeriod) return;
-    setLoading(true);
-    try {
-      const res = await fetch(`/api/v1/dashboard/leaderboard?kpi_template_id=${nextTemplateId}&period=${nextPeriod}`, {
-        headers: { "Accept-Language": locale },
-        credentials: "include",
-        cache: "no-store",
-      });
-      if (res.ok) setRows(await res.json());
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  const topScore = rows.length ? rows[0].total_score : null;
-  const averageScore = rows.length
-    ? Math.round((rows.reduce((sum, r) => sum + r.total_score, 0) / rows.length) * 10) / 10
-    : null;
-  const yourIndex = rows.findIndex((r) => r.user_id === currentUserId);
+  const podium = rows.slice(0, 3).filter((r) => r.total_score > 0);
 
   return (
-    <div className="space-y-4">
-      {rows.length > 0 && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard title={t("participants")} value={String(rows.length)} icon={IconUsersGroup} />
-          <StatCard title={t("topScore")} value={topScore != null ? `${topScore}` : "—"} icon={IconTrophy} tone="warning" />
-          <StatCard title={t("averageScore")} value={averageScore != null ? `${averageScore}` : "—"} icon={IconGauge} tone="success" />
-          <StatCard
-            title={t("yourRank")}
-            value={yourIndex >= 0 ? `#${yourIndex + 1}` : "—"}
-            icon={IconStar}
-            tone={yourIndex >= 0 && yourIndex < 3 ? "warning" : "accent"}
-          />
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-end gap-3 rounded-xl border border-border bg-surface p-4 shadow-soft">
-        <div className="flex flex-col gap-1.5">
-          <label className="text-xs font-medium text-text-2">{t("annex")}</label>
-          <div className="group flex items-center gap-2 rounded-xl border border-border bg-bg px-3.5 py-2.5 transition-all focus-within:border-accent focus-within:ring-4 focus-within:ring-accent-soft">
-            <IconStack3 size={16} stroke={1.75} className="shrink-0 text-text-3 transition-colors group-focus-within:text-accent" />
-            <select
-              value={templateId}
-              onChange={(e) => {
-                const nextId = e.target.value;
-                setTemplateId(nextId);
-                const tpl = templates.find((t2) => String(t2.id) === nextId);
-                const nextPeriod = tpl?.academic_year ?? period;
-                setPeriod(nextPeriod);
-                load(nextId, nextPeriod);
-              }}
-              className="bg-transparent text-sm text-text-1 outline-none"
-            >
-              {templates.map((tpl) => (
-                <option key={tpl.id} value={tpl.id}>
-                  {tpl.annex_code}-{t("annexLabel")}: {tpl.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label className="text-xs font-medium text-text-2">{t("period")}</label>
-          <div className="group flex items-center gap-2 rounded-xl border border-border bg-bg px-3.5 py-2.5 transition-all focus-within:border-accent focus-within:ring-4 focus-within:ring-accent-soft">
-            <select
-              value={period}
-              onChange={(e) => {
-                setPeriod(e.target.value);
-                load(templateId, e.target.value);
-              }}
-              className="w-32 bg-transparent text-sm text-text-1 outline-none"
-            >
-              {academicYears.length === 0 && <option value={period}>{period}</option>}
-              {academicYears.map((year) => (
-                <option key={year} value={year}>
-                  {year}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-        {loading && <span className="text-xs text-text-3">{t("loading")}</span>}
-        {selectedTemplate && (
-          <span className="ml-auto text-xs text-text-3">
-            {selectedTemplate.annex_code}-{t("annexLabel")} · {period}
-          </span>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center gap-3">
+        <Segmented label={t("table")} value={String(selected.id)} onChange={(id) => go(tracks.find((x) => String(x.id) === id))} items={tracks.map((x) => ({ value: String(x.id), label: x.track ? tt(x.track) : x.name }))} />
+        {years.length > 1 && (
+          <select
+            aria-label={t("period")}
+            value={selected.academic_year}
+            onChange={(e) => {
+              const list = templates.filter((x) => x.academic_year === e.target.value);
+              go(list.find((x) => x.track === selected.track) ?? list[0]);
+            }}
+            className={`${inputClass} !w-auto`}
+          >
+            {years.map((y) => <option key={y}>{y}</option>)}
+          </select>
         )}
+        {own >= 0 && <p className="text-sm text-text-2">{t("yourRank", { rank: own + 1, total: rows.length })}</p>}
       </div>
 
-      {rows.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border bg-surface px-6 py-14 text-center">
-          <IconTrophy size={32} stroke={1.5} className="text-text-3" />
-          <p className="text-sm font-semibold text-text-1">{t("noResults")}</p>
-        </div>
-      ) : (
-        <div className="space-y-2.5">
-          {rows.map((row, index) => {
-            const percent = row.template_max_score > 0 ? (row.total_score / row.template_max_score) * 100 : 0;
-            const podium = RANK_META[index];
-            const RankIcon = podium?.icon;
-            const isSelf = row.user_id === currentUserId;
-            return (
-              <div
-                key={row.user_id}
-                className={`flex flex-wrap items-center gap-4 rounded-xl border bg-surface p-4 shadow-soft transition-all hover:shadow-lg ${
-                  podium ? `border-transparent ${podium.ring}` : isSelf ? "border-accent" : "border-border"
-                }`}
-              >
-                <div
-                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-sm font-bold ${
-                    podium ? podium.tone : "bg-surface-alt text-text-2"
-                  }`}
-                >
-                  {RankIcon ? <RankIcon size={17} stroke={1.75} /> : index + 1}
-                </div>
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-xs font-bold text-accent">
-                  {row.full_name.charAt(0).toUpperCase()}
-                </div>
-                <div className="min-w-[10rem] flex-1">
-                  <p className="flex items-center gap-1.5 text-sm font-semibold text-text-1">
-                    {row.full_name}
-                    {isSelf && (
-                      <span className="flex items-center gap-0.5 rounded-full bg-accent-soft px-1.5 py-0.5 text-[0.65rem] font-semibold text-accent">
-                        <IconStar size={10} stroke={2} />
-                        {t("yourRank")}
-                      </span>
-                    )}
-                  </p>
-                  <p className="text-xs text-text-3">
-                    {row.department_name ?? "—"}
-                    {row.position_title ? ` · ${row.position_title}` : ""}
-                  </p>
-                </div>
-                <div className="flex min-w-[10rem] flex-1 items-center gap-3">
-                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-surface-alt">
-                    <div
-                      className={`h-full rounded-full transition-[width] duration-700 ease-out ${podium ? "bg-gradient-to-r from-accent to-[#3646c9]" : "bg-accent"}`}
-                      style={{ width: `${Math.min(percent, 100)}%` }}
-                    />
-                  </div>
-                  <span className="w-14 shrink-0 text-right text-sm font-bold text-text-1 tabular-nums">{row.total_score}</span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+      {podium.length > 1 && <Podium key={selected.id} rows={podium} />}
+
+      <Card className="overflow-hidden">
+        {rows.length === 0 ? (
+          <EmptyState icon={IconTrophyOff} title={t("noResults")} />
+        ) : (
+          <ol className="rise-list p-2">
+            {rows.map((row, i) => {
+              const mine = row.user_id === currentUserId;
+              return (
+                <li key={row.user_id} style={{ "--i": Math.min(i, 10) } as React.CSSProperties} className={`flex items-center gap-x-3 rounded px-2 sm:gap-x-4 sm:px-3 py-3 transition-colors ${mine ? "bg-accent-soft" : "hover:bg-surface-alt"}`}>
+                  <span className={`w-6 shrink-0 text-center sm:w-8 text-base font-extrabold ${mine ? "text-accent" : "text-text-3"}`}>{i + 1}</span>
+                  <Avatar name={row.full_name} size={42} />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] font-semibold text-text-1">{row.full_name}{mine && <Pill tone="accent">{t("you")}</Pill>}</span>
+                    <span className="text-[13px] text-text-2">{[row.position_title, row.department_name].filter(Boolean).join(", ")}</span>
+                  </span>
+                  <Progress value={row.total_score} max={row.template_max_score} className="hidden h-2 w-44 sm:block" />
+                  <span className="shrink-0 text-right text-sm text-text-3 sm:w-24"><b className="text-lg font-extrabold tracking-tight text-text-1">{fmtScore(row.total_score)}</b><span className="hidden sm:inline"> / {fmtScore(row.template_max_score)}</span></span>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </Card>
     </div>
+  );
+}
+
+const PLACES = [
+  { height: 144, color: "#f2c56b", order: "order-2" },
+  { height: 116, color: "#c3c9da", order: "order-1" },
+  { height: 94, color: "#d79a74", order: "order-3" },
+];
+
+/** Birinchi uch o'rin: ustunlar balandligi o'ringa qarab, pastdan ko'tariladi. */
+function Podium({ rows }: { rows: LeaderboardRow[] }) {
+  return (
+    <section className="ink-panel dark flex items-end justify-center gap-3 rounded-xl px-4 pt-8 shadow-lift sm:gap-6">
+      {rows.map((row, i) => {
+        const { height, color, order } = PLACES[i];
+        return (
+          <div key={row.user_id} className={`flex w-full min-w-0 max-w-56 flex-col items-center text-center ${order}`}>
+            <span className="relative rounded-[24px] p-1" style={{ boxShadow: `0 0 0 2px ${color}` }}>
+              <Avatar name={row.full_name} size={i === 0 ? 76 : 62} />
+            </span>
+            <p className="mt-3 line-clamp-2 text-sm font-semibold leading-snug text-white">{row.full_name}</p>
+            <p className="mb-3 mt-0.5 hidden w-full truncate text-xs text-white/65 sm:block">{row.position_title}</p>
+            <div className="grow-y flex w-full flex-col items-center rounded-t-lg pt-4" style={{ height, background: `linear-gradient(180deg, color-mix(in oklab, ${color} 34%, transparent), transparent)`, borderTop: `2px solid ${color}`, animationDelay: `${(2 - i) * 120}ms` }}>
+              <CountUp value={row.total_score} className="text-3xl font-extrabold leading-none tracking-[-0.04em] text-white" />
+              <span className="mt-2 text-sm font-bold" style={{ color }}>{i + 1}</span>
+            </div>
+          </div>
+        );
+      })}
+    </section>
   );
 }

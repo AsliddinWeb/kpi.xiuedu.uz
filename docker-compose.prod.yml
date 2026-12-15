@@ -17,12 +17,15 @@ services:
 
   redis:
     image: redis:7-alpine
+    security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
 
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile.prod
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
     env_file: .env
     environment:
       ENV: production
@@ -41,7 +44,9 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile.prod
-    command: ["celery", "-A", "app.worker.celery_app", "worker", "--loglevel=info"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    command: ["celery", "-A", "app.worker.celery_app", "worker", "--beat", "--schedule=/tmp/celerybeat-schedule", "--loglevel=info"]
     env_file: .env
     environment:
       ENV: production
@@ -60,9 +65,12 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile.prod
-    env_file: .env
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    # Sirlar (.env) frontend'ga berilmaydi - unga faqat API manzili kerak.
     environment:
       NODE_ENV: production
+      INTERNAL_API_URL: http://backend:8000
     depends_on:
       - backend
     restart: unless-stopped

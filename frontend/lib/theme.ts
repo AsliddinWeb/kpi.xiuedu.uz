@@ -5,9 +5,9 @@ import { THEME_COOKIE, type Theme } from "@/lib/theme-config";
 export type { Theme };
 export { THEME_COOKIE };
 
-export function resolveTheme(user: Me | null): Theme {
+export async function resolveTheme(user: Me | null): Promise<Theme> {
   if (user?.theme_preference === "dark" || user?.theme_preference === "light") {
     return user.theme_preference;
   }
-  return cookies().get(THEME_COOKIE)?.value === "dark" ? "dark" : "light";
+  return (await cookies()).get(THEME_COOKIE)?.value === "dark" ? "dark" : "light";
 }

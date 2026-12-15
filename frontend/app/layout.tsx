@@ -17,16 +17,13 @@ const manrope = Manrope({
 export const metadata: Metadata = {
   title: "Xalqaro Innovatsion Universiteti KPI tizimi",
   description: "Xalqaro Innovatsion Universiteti xodimlarini baholash va KPI boshqaruv tizimi",
-  icons: {
-    icon: "https://xiuedu.uz/media/uploads/2026/04/2bf2250039ec4066a7bc6758a2ecb5c4.webp",
-  },
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const locale = await getLocale();
   const messages = await getMessages();
-  const user = await getMe(locale);
-  const theme = resolveTheme(user);
+  const user = await getMe();
+  const theme = await resolveTheme(user);
 
   return (
     <html lang={locale} className={`${manrope.variable} ${theme === "dark" ? "dark" : ""}`}>

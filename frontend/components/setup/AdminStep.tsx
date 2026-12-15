@@ -1,6 +1,6 @@
 "use client";
 
-import { IconLock, IconMail, IconUser } from "@tabler/icons-react";
+import { IconLock, IconMail, IconUser } from "@/components/icons";
 import { useTranslations } from "next-intl";
 
 type AdminData = {
@@ -20,7 +20,7 @@ export default function AdminStep({ data, onChange }: Props) {
 
   return (
     <div className="space-y-4">
-      <h2 className="text-sm font-semibold text-text-1">{t("heading")}</h2>
+      <h2 className="text-base font-bold tracking-tight text-text-1">{t("heading")}</h2>
 
       <label className="flex items-start gap-2.5 rounded-lg border border-border bg-surface-alt px-3.5 py-3 text-sm text-text-1">
         <input
@@ -43,7 +43,7 @@ export default function AdminStep({ data, onChange }: Props) {
             <div className="group flex items-center gap-2.5 rounded-xl border border-border bg-bg px-3.5 py-3 transition-all focus-within:border-accent focus-within:ring-4 focus-within:ring-accent-soft">
               <IconUser
                 size={17}
-                stroke={1.75}
+
                 className="shrink-0 text-text-3 transition-colors group-focus-within:text-accent"
               />
               <input
@@ -62,7 +62,7 @@ export default function AdminStep({ data, onChange }: Props) {
             <div className="group flex items-center gap-2.5 rounded-xl border border-border bg-bg px-3.5 py-3 transition-all focus-within:border-accent focus-within:ring-4 focus-within:ring-accent-soft">
               <IconMail
                 size={17}
-                stroke={1.75}
+
                 className="shrink-0 text-text-3 transition-colors group-focus-within:text-accent"
               />
               <input
@@ -82,7 +82,7 @@ export default function AdminStep({ data, onChange }: Props) {
             <div className="group flex items-center gap-2.5 rounded-xl border border-border bg-bg px-3.5 py-3 transition-all focus-within:border-accent focus-within:ring-4 focus-within:ring-accent-soft">
               <IconLock
                 size={17}
-                stroke={1.75}
+
                 className="shrink-0 text-text-3 transition-colors group-focus-within:text-accent"
               />
               <input

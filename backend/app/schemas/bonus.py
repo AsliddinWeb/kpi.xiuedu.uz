@@ -17,4 +17,4 @@ class BonusApprovalStatus(BaseModel):
 
 
 class BonusApproveRequest(BaseModel):
-    period: str = Field(pattern=r"^\d{4}-\d{2}$")
+    period: str = Field(pattern=r"^\d{4}-\d{4}$")

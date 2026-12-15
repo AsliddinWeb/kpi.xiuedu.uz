@@ -1,62 +1,53 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { LiveProvider } from "@/components/live/LiveProvider";
+import { ToastProvider } from "@/components/ui/Toast";
+import { api } from "@/lib/client";
+import type { Badges } from "@/lib/types";
 import MobileTabBar from "./MobileTabBar";
 import Sidebar from "./Sidebar";
+import type { Viewer } from "./nav-items";
 
 export default function DashboardShell({
-  role,
+  viewer,
   initialCollapsed,
   brandName,
   brandLogoUrl,
-  navBadges,
+  badges,
+  topbar,
   children,
 }: {
-  role: string;
+  viewer: Viewer;
   initialCollapsed: boolean;
-  brandName: string | null;
+  brandName: string;
   brandLogoUrl: string | null;
-  navBadges: Record<string, number>;
-  children: React.ReactNode;
+  badges: Badges | null;
+  topbar: ReactNode;
+  children: ReactNode;
 }) {
   const [collapsed, setCollapsed] = useState(initialCollapsed);
 
-  async function toggle() {
-    const next = !collapsed;
-    setCollapsed(next);
-    try {
-      await fetch("/api/v1/users/me", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ sidebar_collapsed: next }),
-      });
-    } catch {
-      // best-effort persistence -- UI already reflects the new state
-    }
+  function toggle() {
+    setCollapsed(!collapsed);
+    void api("/users/me", { method: "PATCH", json: { sidebar_collapsed: !collapsed } }).catch(() => {});
   }
 
   return (
-    <div className="min-h-screen">
-      <Sidebar
-        role={role}
-        collapsed={collapsed}
-        onToggle={toggle}
-        brandName={brandName}
-        brandLogoUrl={brandLogoUrl}
-        navBadges={navBadges}
-      />
-      <div
-        className="relative min-h-screen pb-16 transition-[padding-left] duration-200 ease-in-out lg:pb-0 lg:pl-[var(--sidebar-w)]"
-        style={{ "--sidebar-w": collapsed ? "4.5rem" : "15.5rem" } as React.CSSProperties}
-      >
-        <div
-          className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-[28rem] bg-[radial-gradient(60%_100%_at_50%_0%,var(--accent-soft),transparent)] opacity-70"
-          aria-hidden
-        />
-        {children}
-      </div>
-      <MobileTabBar role={role} navBadges={navBadges} />
-    </div>
+    <ToastProvider>
+      <LiveProvider initial={badges}>
+        <div className="min-h-screen">
+          <Sidebar viewer={viewer} collapsed={collapsed} onToggle={toggle} brandName={brandName} brandLogoUrl={brandLogoUrl} />
+          <div
+            className="relative min-h-screen pb-28 transition-[padding-left] duration-300 lg:pb-0 lg:pl-[var(--sidebar-w)] print:!p-0"
+            style={{ "--sidebar-w": collapsed ? "5.5rem" : "16.75rem" } as React.CSSProperties}
+          >
+            {topbar}
+            {children}
+          </div>
+          <MobileTabBar viewer={viewer} />
+        </div>
+      </LiveProvider>
+    </ToastProvider>
   );
 }

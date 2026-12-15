@@ -1,82 +1,86 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.company_settings import PeriodType
 
 
-class KpiIndicatorSubItemIn(BaseModel):
-    label: str = Field(min_length=1)
-    max_score: float = Field(ge=0)
+class SubItemOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
 
-
-class KpiIndicatorSubItemOut(BaseModel):
     id: int
+    letter: str | None
+    key: str | None
     label: str
     max_score: float
-    order_index: int
+    per_author_cap: float | None
 
 
-class KpiIndicatorIn(BaseModel):
-    name: str = Field(min_length=1)
-    description: str | None = None
-    max_score: float = Field(ge=0)
-    allow_coauthors: bool = False
-    requires_file: bool = True
-    sub_items: list[KpiIndicatorSubItemIn] = []
+class IndicatorOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
 
-
-class KpiIndicatorOut(BaseModel):
     id: int
-    kpi_category_id: int
+    number: str | None
+    key: str | None
     name: str
-    description: str | None
     max_score: float
-    allow_coauthors: bool
+    split_by_authors: bool
     requires_file: bool
-    order_index: int
-    sub_items: list[KpiIndicatorSubItemOut] = []
+    sub_items: list[SubItemOut] = []
 
 
-class KpiCategoryIn(BaseModel):
-    name: str = Field(min_length=1)
-    max_score: float = Field(ge=0)
-    is_bonus_category: bool = False
-    requires_kafedra_endorsement: bool = False
-    requires_head_approval: bool = False
-    indicators: list[KpiIndicatorIn] = Field(min_length=1)
-
-
-class KpiCategoryOut(BaseModel):
+class CategoryOut(BaseModel):
     id: int
-    kpi_template_id: int
+    code: str | None
     name: str
     max_score: float
     is_bonus_category: bool
-    requires_kafedra_endorsement: bool
-    requires_head_approval: bool
-    order_index: int
-    indicators: list[KpiIndicatorOut] = []
+    indicators: list[IndicatorOut]
 
 
-class KpiTemplateCreate(BaseModel):
-    name: str = Field(min_length=1)
-    annex_code: str = Field(min_length=1)
-    academic_year: str = Field(min_length=1)
-    period_type: PeriodType
-    categories: list[KpiCategoryIn] = Field(min_length=1)
-
-
-class KpiTemplateUpdate(BaseModel):
-    name: str | None = None
-    categories: list[KpiCategoryIn] | None = None
-    is_active: bool | None = None
-
-
-class KpiTemplateOut(BaseModel):
+class KpiTemplateSummary(BaseModel):
     id: int
     name: str
     annex_code: str
     academic_year: str
-    period_type: PeriodType
+    track: str | None
     is_active: bool
+    period_type: PeriodType
     total_max_score: float
-    categories: list[KpiCategoryOut] = []
+    teacher_count: int
+
+
+class KpiTemplateOut(KpiTemplateSummary):
+    has_arizalar: bool
+    categories: list[CategoryOut]
+
+
+class SubItemIn(BaseModel):
+    """id bo'lsa - mavjud bandcha tahrirlanadi, bo'lmasa - yangi qo'shiladi."""
+
+    id: int | None = None
+    letter: str | None = Field(default=None, max_length=5)
+    label: str = Field(min_length=1, max_length=4000)
+    max_score: float = Field(gt=0, le=100)
+    per_author_cap: float | None = Field(default=None, gt=0, le=100)
+
+
+class IndicatorIn(BaseModel):
+    id: int | None = None
+    number: str | None = Field(default=None, max_length=10)
+    name: str = Field(min_length=1, max_length=4000)
+    max_score: float = Field(gt=0, le=100)
+    split_by_authors: bool = False
+    requires_file: bool = True
+    sub_items: list[SubItemIn] = Field(default=[], max_length=50)
+
+
+class CategoryIn(BaseModel):
+    id: int
+    max_score: float = Field(gt=0, le=100)
+    indicators: list[IndicatorIn] = Field(min_length=1, max_length=100)
+
+
+class KpiTemplateUpdate(BaseModel):
+    """Yo'nalishlar ro'yxati o'zgarmaydi (ularga mas'ullar biriktirilgan), ichidagi bandlar tahrirlanadi."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=255)
+    categories: list[CategoryIn] | None = None

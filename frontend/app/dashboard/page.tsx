@@ -1,39 +1,46 @@
-import { getLocale } from "next-intl/server";
-import { redirect } from "next/navigation";
-import AdminDashboard from "@/components/dashboard/AdminDashboard";
-import EmployeeDashboard from "@/components/dashboard/EmployeeDashboard";
-import ManagerDashboard from "@/components/dashboard/ManagerDashboard";
-import RectorDashboard from "@/components/dashboard/RectorDashboard";
-import WelcomeHero from "@/components/dashboard/WelcomeHero";
-import { RECTOR_UP } from "@/components/dashboard/nav-items";
+import { getTranslations } from "next-intl/server";
+import { IconInfoCircle } from "@/components/icons";
+import Hero from "@/components/dashboard/Hero";
+import MyScoreCard from "@/components/dashboard/MyScoreCard";
+import OverviewPanel from "@/components/dashboard/OverviewPanel";
+import QueueCard from "@/components/dashboard/QueueCard";
+import QuickLinks from "@/components/dashboard/QuickLinks";
+import TeamCard from "@/components/dashboard/TeamCard";
+import { Notice } from "@/components/ui/kit";
+import LiveRefresh from "@/components/live/LiveRefresh";
 import { getMe } from "@/lib/auth";
-import { getOrganizationSummary, getRectorSummary, getTeamSummary } from "@/lib/dashboard";
-import { getMyKpiResults } from "@/lib/kpiResults";
+import { getTeamSummary } from "@/lib/dashboard";
+import { apiGet } from "@/lib/server";
+import type { Ariza, MyKpi, Overview } from "@/lib/types";
+import type { WorkPlan } from "@/lib/workPlans";
 
+/** Bosh sahifa rolga emas, vazifalarga qarab yig'iladi: bitta odamda bir nechta bo'lim bo'lishi mumkin. */
 export default async function DashboardPage() {
-  const locale = await getLocale();
-  const user = await getMe(locale);
-  if (!user) redirect("/login");
-
-  let content: React.ReactNode;
-  if (RECTOR_UP(user.role)) {
-    const summary = await getRectorSummary(locale);
-    content = <RectorDashboard locale={locale} summary={summary} />;
-  } else if (user.role === "super_admin" || user.role === "admin") {
-    const summary = await getOrganizationSummary(locale);
-    content = <AdminDashboard summary={summary} />;
-  } else if (user.role === "manager") {
-    const team = await getTeamSummary(locale);
-    content = <ManagerDashboard team={team} />;
-  } else {
-    const results = await getMyKpiResults(locale, user.id);
-    content = <EmployeeDashboard results={results} />;
-  }
+  const [user, tr, th] = await Promise.all([getMe(), getTranslations("roles"), getTranslations("home2")]);
+  if (!user) return null;
+  const caps = user.capabilities;
+  const queue = (mode: "review" | "score", show: boolean) => (show ? apiGet<{ total: number; items: Ariza[] }>(`/arizalar?scope=${mode}&status=${mode === "review" ? "submitted" : "verified"}&limit=5`) : null);
+  const [kpi, overview, team, plan, toReview, toScore] = await Promise.all([
+    caps.can_teach ? apiGet<MyKpi>("/dashboard/my-kpi") : null,
+    caps.can_monitor ? apiGet<Overview>("/dashboard/overview") : null,
+    caps.has_team && !caps.can_monitor ? getTeamSummary() : null,
+    caps.can_teach ? apiGet<WorkPlan>("/work-plans/mine") : null,
+    queue("review", caps.review_categories.length > 0),
+    queue("score", caps.can_score),
+  ]);
+  const returned = kpi?.categories.flatMap((c) => c.indicators.flatMap((i) => i.arizalar)).filter((a) => a.status === "returned").length ?? 0;
 
   return (
-    <div className="space-y-6">
-      <WelcomeHero fullName={user.full_name} role={user.role} />
-      {content}
+    <div className="space-y-5">
+      <Hero viewer={{ role: user.role, caps }} name={user.full_name} subtitle={user.hemis_staff_position_name ?? tr(user.role)} returned={returned} kpi={kpi} overview={overview} />
+      {caps.needs_direction && <Notice tone="warning" icon={IconInfoCircle}>{th("needsDirection")}</Notice>}
+      {!!toReview?.items.length && <QueueCard mode="review" {...toReview} />}
+      {!!toScore?.items.length && <QueueCard mode="score" {...toScore} />}
+      {kpi && <MyScoreCard data={kpi} plan={plan} />}
+      {overview && <OverviewPanel data={overview} isAdmin={caps.is_admin} />}
+      {team && team.length > 0 && <TeamCard team={team} />}
+      {!kpi && !overview && !team?.length && <QuickLinks viewer={{ role: user.role, caps }} />}
+      <LiveRefresh />
     </div>
   );
 }

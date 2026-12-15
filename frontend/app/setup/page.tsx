@@ -6,8 +6,8 @@ import SetupWizard from "./SetupWizard";
 
 export default async function SetupPage() {
   const locale = await getLocale();
-  const user = await getMe(locale);
-  const theme = resolveTheme(user);
+  const user = await getMe();
+  const theme = await resolveTheme(user);
 
   return (
     <AuthShell theme={theme} authenticated>

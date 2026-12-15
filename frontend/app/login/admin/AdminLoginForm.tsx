@@ -1,123 +1,92 @@
 "use client";
 
-import { IconArrowRight, IconEye, IconEyeOff, IconLoader2, IconLock, IconMail, IconShieldLock } from "@tabler/icons-react";
-import { useLocale, useTranslations } from "next-intl";
-import { useRouter } from "next/navigation";
+import { IconEye, IconEyeOff } from "@/components/icons";
+import { useTranslations } from "next-intl";
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import TotpStep from "@/components/auth/TotpStep";
+import Button from "@/components/ui/Button";
+import { Field, inputClass } from "@/components/ui/kit";
+import { api, ApiError, safeNext } from "@/lib/client";
 
-export default function AdminLoginForm() {
-  const router = useRouter();
-  const locale = useLocale();
+export default function AdminLoginForm({ next }: { next?: string }) {
   const t = useTranslations("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
+  const [visible, setVisible] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState<"password" | "totp">("password");
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
+  async function submit(event: FormEvent) {
+    event.preventDefault();
     setError(null);
-    setLoading(true);
+    setBusy(true);
     try {
-      const res = await fetch("/api/v1/auth/login", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Accept-Language": locale,
-        },
-        credentials: "include",
-        body: JSON.stringify({ email, password }),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => null);
-        setError(data?.detail ?? t("genericError"));
+      const { status } = await api<{ status: "ok" | "totp_required" }>("/auth/login", { method: "POST", json: { email, password } });
+      if (status === "ok") {
+        window.location.assign(safeNext(next));
         return;
       }
-      router.push("/dashboard");
-      router.refresh();
-    } finally {
-      setLoading(false);
+      setPassword("");
+      setStep("totp");
+    } catch (err) {
+      setError((err instanceof ApiError && err.message) || t("genericError"));
     }
+    setBusy(false);
   }
 
   return (
-    <div className="w-full max-w-sm">
-      <div className="mb-7 flex animate-fade-up flex-col items-center gap-2 text-center [animation-delay:0ms] lg:items-start lg:text-left">
-        <span className="flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-accent">
-          <IconShieldLock size={13} stroke={2} />
-          {t("adminBadge")}
-        </span>
-        <h1 className="text-2xl font-semibold tracking-tight text-text-1">{t("adminHeading")}</h1>
-        <p className="text-sm text-text-2">{t("adminSubheading")}</p>
+    <div className="w-full max-w-[26rem] animate-fade-up">
+      <div className="mb-6">
+        <h1 className="text-3xl font-extrabold tracking-[-0.035em] text-text-1">{step === "totp" ? t("totpHeading") : t("adminHeading")}</h1>
+        {step === "password" && <p className="mt-2 text-[15px] leading-relaxed text-text-2">{t("adminSubheading")}</p>}
       </div>
 
-      <form
-        onSubmit={handleSubmit}
-        className="relative animate-fade-up space-y-5 overflow-hidden rounded-2xl border border-border bg-surface p-7 shadow-soft [animation-delay:60ms]"
-      >
-        <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-accent via-[#8b93f5] to-accent" />
-        {error && (
-          <p className="animate-fade-up rounded-lg border border-danger-soft bg-danger-soft px-3 py-2.5 text-sm text-danger">
-            {error}
-          </p>
+      <div className="rounded-lg bg-surface p-6 shadow-soft sm:p-7">
+        {error && <p role="alert" className="mb-5 rounded-sm bg-danger-soft px-3 py-2.5 text-sm text-danger">{error}</p>}
+        {step === "totp" ? (
+          <TotpStep
+            next={next}
+            onExpired={(message) => {
+              setError(message || null);
+              setStep("password");
+            }}
+          />
+        ) : (
+          <form onSubmit={submit} className="space-y-4">
+            <Field label={t("email")}>
+              <input type="email" required autoFocus autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} className={`${inputClass} h-11`} />
+            </Field>
+            <Field label={t("password")}>
+              <span className="relative block">
+                <input
+                  type={visible ? "text" : "password"}
+                  required
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className={`${inputClass} h-11 pr-11`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setVisible(!visible)}
+                  aria-label={visible ? t("hidePassword") : t("showPassword")}
+                  className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-text-3 hover:text-text-1"
+                >
+                  {visible ? <IconEyeOff size={18} /> : <IconEye size={18} />}
+                </button>
+              </span>
+            </Field>
+            <Button type="submit" busy={busy} className="!h-11 w-full">{t("submit")}</Button>
+          </form>
         )}
-        <div className="animate-fade-up space-y-1.5 [animation-delay:120ms]">
-          <label className="text-xs font-semibold uppercase tracking-wide text-text-3" htmlFor="email">
-            {t("email")}
-          </label>
-          <div className="group flex items-center gap-2.5 rounded-xl border border-border bg-bg px-3.5 py-3 transition-all focus-within:border-accent focus-within:ring-4 focus-within:ring-accent-soft">
-            <IconMail size={18} stroke={1.75} className="shrink-0 text-text-3 transition-colors group-focus-within:text-accent" />
-            <input
-              id="email"
-              type="email"
-              required
-              autoComplete="username"
-              placeholder={t("emailPlaceholder")}
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full bg-transparent text-sm text-text-1 outline-none placeholder:text-text-3"
-            />
-          </div>
-        </div>
-        <div className="animate-fade-up space-y-1.5 [animation-delay:180ms]">
-          <label className="text-xs font-semibold uppercase tracking-wide text-text-3" htmlFor="password">
-            {t("password")}
-          </label>
-          <div className="group flex items-center gap-2.5 rounded-xl border border-border bg-bg px-3.5 py-3 transition-all focus-within:border-accent focus-within:ring-4 focus-within:ring-accent-soft">
-            <IconLock size={18} stroke={1.75} className="shrink-0 text-text-3 transition-colors group-focus-within:text-accent" />
-            <input
-              id="password"
-              type={showPassword ? "text" : "password"}
-              required
-              autoComplete="current-password"
-              placeholder={t("passwordPlaceholder")}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full bg-transparent text-sm text-text-1 outline-none placeholder:text-text-3"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((v) => !v)}
-              aria-label={showPassword ? t("hidePassword") : t("showPassword")}
-              className="shrink-0 text-text-3 transition-colors hover:text-text-1"
-            >
-              {showPassword ? <IconEyeOff size={18} stroke={1.75} /> : <IconEye size={18} stroke={1.75} />}
-            </button>
-          </div>
-        </div>
-        <button
-          type="submit"
-          disabled={loading}
-          className="group flex w-full animate-fade-up items-center justify-center gap-2 rounded-xl bg-accent px-3 py-3 text-sm font-semibold text-white shadow-sm transition-all [animation-delay:240ms] hover:brightness-90 active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100"
-        >
-          {loading && <IconLoader2 size={17} className="animate-spin" />}
-          {loading ? t("submitting") : t("submit")}
-          {!loading && (
-            <IconArrowRight size={16} stroke={2} className="transition-transform group-hover:translate-x-0.5" />
-          )}
-        </button>
-      </form>
+      </div>
+      {step === "password" && (
+        <p className="mt-5 text-center text-sm text-text-2">
+          <Link href="/login" className="underline-offset-4 hover:text-text-1 hover:underline">{t("hemisLogin")}</Link>
+        </p>
+      )}
     </div>
   );
 }

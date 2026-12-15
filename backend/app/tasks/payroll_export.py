@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import openpyxl
+from openpyxl.styles import Font
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import landscape, A4
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle
@@ -19,15 +20,15 @@ from app.worker import celery_app
 EXPORTS_DIR = Path("/data/exports")
 
 COLUMNS = [
-    "Full name",
-    "Email",
-    "Department",
-    "Position",
-    "Period",
-    "Status",
-    "Total score (%)",
-    "Bonus fund",
-    "Bonus amount",
+    "F.I.Sh.",
+    "Elektron pochta",
+    "Kafedra yoki bo'lim",
+    "Lavozimi",
+    "O'quv yili",
+    "Holati",
+    "Jami ball",
+    "Ustama fondi, so'm",
+    "Ustama, so'm",
 ]
 
 
@@ -43,6 +44,7 @@ def _build_rows(db, export: PayrollExport) -> list[list]:
     bonus_by_user = {row["user_id"]: row for row in compute_bonuses(db, export.period)}
 
     rows = []
+    results = sorted(results, key=lambda r: r.total_score, reverse=True)
     for result in results:
         user = users.get(result.user_id)
         if user is None:
@@ -57,7 +59,7 @@ def _build_rows(db, export: PayrollExport) -> list[list]:
                 department_name,
                 position_title,
                 result.period,
-                result.status.value,
+                "Tasdiqlangan",
                 result.total_score,
                 bonus_row["bonus_fund"] if bonus_row else None,
                 bonus_row["bonus_amount"] if bonus_row else None,
@@ -73,6 +75,11 @@ def _write_xlsx(filepath: Path, period: str, rows: list[list]) -> None:
     sheet.append(COLUMNS)
     for row in rows:
         sheet.append(row)
+    for cell in sheet[1]:
+        cell.font = Font(bold=True)
+    for column in sheet.columns:
+        sheet.column_dimensions[column[0].column_letter].width = min(48, max(len(str(c.value or "")) for c in column) + 3)
+    sheet.freeze_panes = "A2"
     workbook.save(filepath)
 
 

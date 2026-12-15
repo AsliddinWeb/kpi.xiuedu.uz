@@ -33,7 +33,9 @@ qiymatlar bilan production'ga chiqib bo'lmaydi):
 |---|---|
 | `POSTGRES_PASSWORD` | Kuchli, tasodifiy parolga almashtiring (`DATABASE_URL` ichidagi parolni ham shunga moslang) |
 | `JWT_SECRET` | Kuchli tasodifiy qiymat: `openssl rand -hex 32` buyrug'i bilan generatsiya qiling |
-| `ENV` | `production` qiling |
+| `ENV` | `production` qiling. Zaif sir yoki `https` bo'lmagan manzil bilan backend ataylab ishga tushmaydi |
+| `HEMIS_API_TOKEN` | Lavozim, kafedra va fanlarni har kirishda yangilash uchun — [`HEMIS_OAUTH.md`](./HEMIS_OAUTH.md) |
+| `SESSION_IDLE_MINUTES`, `LOGIN_MAX_ATTEMPTS`, `LOGIN_LOCK_MINUTES` | Standart qiymatlari yetarli (120 / 5 / 15) |
 | `SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD` | Haqiqiy admin email va kuchli parol (bu — bootstrap hisob, pastga qarang) |
 | `HEMIS_CLIENT_ID` / `HEMIS_CLIENT_SECRET` | HEMIS admin panelida OAuth ilova ro'yxatdan o'tkazib olinadi — batafsil: [`HEMIS_OAUTH.md`](./HEMIS_OAUTH.md) |
 | `HEMIS_REDIRECT_URI` | `https://kpi.xiuedu.uz/api/v1/auth/hemis/callback` — HEMIS'da ro'yxatdan o'tkazilgan callback bilan **so'zma-so'z bir xil** bo'lishi shart |
@@ -95,6 +97,25 @@ docker compose -f docker-compose.prod.yml up -d --build
 tushiradi (`backend` xizmati o'zi allaqachon yangi image bilan ishlamoqda,
 `build backend` bosqichida qurilgan).
 
+### Nizom asosida qayta qurilgan versiyaga o'tish (0025-migratsiya, bir martalik)
+
+Bu versiyada konteynerlar `root` huquqisiz ishlaydi va baza sxemasi sezilarli
+o'zgaradi. Shu sababli birinchi yangilashda:
+
+```bash
+./ops/backup.sh      # avval zaxira: 0025 eski tekshiruvchi jadvallarini o'chiradi
+git pull
+docker compose -f docker-compose.prod.yml build backend
+# eski fayllar egasini yangi "app" foydalanuvchisiga o'tkazish
+docker compose -f docker-compose.prod.yml run --rm --user root --cap-add CHOWN --cap-add DAC_OVERRIDE backend chown -R app /data
+docker compose -f docker-compose.prod.yml run --rm backend alembic upgrade head
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+Yangilangandan keyin barcha foydalanuvchilar qayta kiradi, administratorlar esa
+2 bosqichli kirishni yoqadi. So'ng [`ROLLAR.md`](./ROLLAR.md)dagi "Birinchi
+sozlash" bo'limini bajaring.
+
 ## 6. Tekshirish
 
 ```bash
@@ -113,19 +134,19 @@ xuddi shunday javob berishi kerak.
 2. `.env`dagi `SUPER_ADMIN_EMAIL`/`SUPER_ADMIN_PASSWORD` bilan kiring — bu
    hisob server birinchi marta ishga tushganda avtomatik yaratiladi
    (`backend/app/db/bootstrap.py`).
+   Parolni almashtirish va autentifikator ilovasini ulash so'raladi.
 3. Tizim sizni `/setup` sahifasiga yo'naltiradi — tashkilot nomi, logotipi,
    bo'lim/lavozimlar tuzilmasini shu yerda kiritasiz.
 4. Sozlash tugagach, **Sozlamalar** sahifasidan logotipni yuklang,
-   **KPI shablonlari**dan standart shablon holatini tekshiring (u
-   migratsiya orqali avtomatik yaratilgan bo'lishi kerak — 5 kategoriya,
-   13 ko'rsatkich).
+   **Baholash jadvallari**da Nizomning ikkala jadvali borligini tekshiring
+   (o'zi yaratiladi) va yo'nalish mas'ullarini biriktiring — [`ROLLAR.md`](./ROLLAR.md).
 5. HEMIS orqali kirishni sozlash uchun [`HEMIS_OAUTH.md`](./HEMIS_OAUTH.md)ga
    qarang — `HEMIS_CLIENT_ID`/`SECRET` to'g'ri kiritilgan bo'lsa, xodimlar
    endi asosiy `/login` sahifasidan HEMIS orqali kira oladilar.
 
 ## 8. Zaxira nusxalash (backup)
 
-`ops/backup.sh` mavjud — Postgres bazasini dump qilib, eskirganlarini
+`ops/backup.sh` Postgres bazasi va yuklangan fayllarni saqlaydi, eskirganlarini
 avtomatik tozalaydi (`BACKUP_RETENTION_DAYS`, `.env`da sozlanadi). Cron
 orqali kunlik ishga tushirish tavsiya etiladi:
 
@@ -135,7 +156,14 @@ crontab -e
 0 3 * * * cd /to/lu/hi/kpi_project && ./ops/backup.sh >> ops/backup.log 2>&1
 ```
 
-Tiklash uchun: `./ops/restore.sh backups/<fayl>.sql.gz`
+Tiklash: avval baza, keyin fayllar:
+
+```bash
+./ops/restore.sh backups/<fayl>.sql.gz
+docker compose exec -T backend tar -C /data -xzf - < backups/<kpi_files_...>.tar.gz
+```
+
+Nusxalarda shaxsiy ma'lumotlar bor: ularni serverdan tashqarida, shifrlangan joyda saqlang.
 
 ## 9. Yangilash (keyingi deploy'lar)
 
@@ -174,3 +202,4 @@ o'tkazib yuborilmasin, aks holda `run --rm backend alembic ...` eski
 - `JWT_SECRET`, `POSTGRES_PASSWORD`, `HEMIS_CLIENT_SECRET` — har biri
   boshqa muhitlardan (dev, staging) farqli, faqat shu serverga tegishli
   qiymat bo'lishi kerak.
+- Kirish, sessiya va fayl himoyasi qanday ishlashi: [`XAVFSIZLIK.md`](./XAVFSIZLIK.md).

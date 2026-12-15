@@ -1,10 +1,11 @@
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import OVERSIGHT_ROLES, require_role
+from app.core.i18n import get_locale, t
 from app.db.session import get_db
 from app.models.bonus_approval import BonusApproval
 from app.models.user import User
@@ -41,11 +42,14 @@ def bonus_status(
 @router.post("/approve", response_model=BonusApprovalStatus)
 def approve_bonuses(
     payload: BonusApproveRequest,
+    request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role("admin", "super_admin")),
 ) -> BonusApprovalStatus:
     approval = db.scalar(select(BonusApproval).where(BonusApproval.period == payload.period))
     if approval is None:
+        if not any(row["bonus_amount"] for row in compute_bonuses(db, payload.period)):
+            raise HTTPException(status_code=409, detail=t("bonus_nothing", get_locale(request)))
         approval = BonusApproval(
             period=payload.period,
             approved_by_id=current_user.id,

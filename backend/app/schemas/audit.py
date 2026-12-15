@@ -12,6 +12,9 @@ class AuditLogOut(BaseModel):
     action: str
     entity: str
     entity_id: int | None
+    ip_address: str | None
+    user_agent: str | None
+    details: dict | None
     created_at: datetime
 
 

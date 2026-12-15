@@ -1,61 +1,47 @@
 import Link from "next/link";
+import { IconCalendarStats } from "@/components/icons";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import ThemeToggle from "@/components/ThemeToggle";
 import type { Theme } from "@/lib/theme-config";
 import NotificationsMenu from "./NotificationsMenu";
 import ProfileMenu from "./ProfileMenu";
-import TopSearch from "./TopSearch";
-
-type TopbarUser = {
-  full_name: string;
-  email: string;
-  role: string;
-};
 
 export default function Topbar({
   user,
+  isAdmin,
   theme,
   brandName,
   brandLogoUrl,
+  periodLabel,
 }: {
-  user: TopbarUser;
+  user: { full_name: string; email: string; role: string; hemis_staff_position_name: string | null; };
+  isAdmin: boolean;
   theme: Theme;
-  brandName?: string | null;
-  brandLogoUrl?: string | null;
+  brandName: string;
+  brandLogoUrl: string | null;
+  periodLabel: string;
 }) {
   return (
-    <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-border bg-surface-glass px-4 py-3.5 shadow-soft backdrop-blur-md lg:gap-4 lg:px-6">
-      <span className="pointer-events-none absolute inset-x-0 -bottom-px h-px bg-gradient-to-r from-accent/50 via-accent/10 to-transparent" aria-hidden />
-
-      <Link
-        href="/dashboard"
-        className="flex shrink-0 items-center gap-2.5 border-r border-border pr-3.5 lg:hidden"
-      >
+    <header className="no-print sticky top-0 z-10 flex h-16 items-center gap-3 bg-surface-glass px-4 backdrop-blur-xl lg:px-8">
+      <Link href="/dashboard" className="flex min-w-0 items-center gap-2.5 lg:hidden">
         {brandLogoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={brandLogoUrl}
-            alt={brandName ?? "Logo"}
-            className="h-8 w-8 shrink-0 rounded-lg border border-border bg-white object-contain p-1 shadow-soft"
-          />
+          <img src={brandLogoUrl} alt="" className="h-8 w-8 shrink-0 rounded-sm border border-border bg-white object-contain p-1" />
         ) : (
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-accent to-[#3646c9] text-sm font-bold text-white shadow-[0_2px_10px_-1px_rgba(76,95,238,0.5)]">
-            {(brandName ?? "KPI Platform").charAt(0).toUpperCase()}
-          </div>
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-accent text-sm font-bold text-white">
+            {brandName.charAt(0).toUpperCase()}
+          </span>
         )}
-        <span className="max-w-[7rem] truncate text-sm font-semibold tracking-tight text-text-1 sm:max-w-[10rem]">
-          {brandName ?? "KPI Platform"}
-        </span>
+        <span className="hidden truncate text-sm font-semibold text-text-1 sm:block">{brandName}</span>
       </Link>
+      <p className="hidden items-center gap-2 text-sm font-semibold text-text-2 lg:flex"><IconCalendarStats size={19} className="text-accent" />{periodLabel}</p>
 
-      <TopSearch role={user.role} />
-
-      <div className="ml-auto flex items-center gap-1.5">
+      <div className="ml-auto flex items-center gap-1">
         <LanguageSwitcher />
         <ThemeToggle theme={theme} authenticated />
         <NotificationsMenu />
-        <div className="ml-1 border-l border-border pl-2.5">
-          <ProfileMenu user={user} />
+        <div className="ml-1.5">
+          <ProfileMenu user={user} isAdmin={isAdmin} />
         </div>
       </div>
     </header>

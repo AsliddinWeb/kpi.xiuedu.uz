@@ -1,7 +1,7 @@
 from app.core.security import hash_password
 from app.models.department import Department, DepartmentType
 from app.models.user import User, UserRole
-from tests.conftest import TEST_PASSWORD
+from tests.conftest import STRONG_PASSWORD, TEST_PASSWORD
 
 
 def _login(client, email):
@@ -128,23 +128,23 @@ def test_users_requires_auth(client, seed_users):
     assert resp.status_code == 401
 
 
-def test_update_own_full_name(client, seed_users):
+def test_cannot_rename_self(client, seed_users):
     _login(client, "employee@test.com")
     resp = client.patch("/api/v1/users/me", json={"full_name": "Renamed Self"})
     assert resp.status_code == 200
-    assert resp.json()["full_name"] == "Renamed Self"
+    assert resp.json()["full_name"] == "Employee"  # F.I.Sh. faqat HEMIS yoki admin orqali o'zgaradi
 
 
 def test_change_own_password_success(client, seed_users):
     _login(client, "employee@test.com")
     resp = client.patch(
         "/api/v1/users/me/password",
-        json={"current_password": TEST_PASSWORD, "new_password": "brandNewPass1"},
+        json={"current_password": TEST_PASSWORD, "new_password": STRONG_PASSWORD},
     )
     assert resp.status_code == 204
 
     client.post("/api/v1/auth/logout")
-    login_resp = client.post("/api/v1/auth/login", json={"email": "employee@test.com", "password": "brandNewPass1"})
+    login_resp = client.post("/api/v1/auth/login", json={"email": "employee@test.com", "password": STRONG_PASSWORD})
     assert login_resp.status_code == 200
 
 
@@ -152,7 +152,7 @@ def test_change_own_password_wrong_current_password(client, seed_users):
     _login(client, "employee@test.com")
     resp = client.patch(
         "/api/v1/users/me/password",
-        json={"current_password": "wrong-password", "new_password": "brandNewPass1"},
+        json={"current_password": "wrong-password", "new_password": STRONG_PASSWORD},
     )
     assert resp.status_code == 400
 
@@ -163,4 +163,31 @@ def test_change_own_password_too_short(client, seed_users):
         "/api/v1/users/me/password",
         json={"current_password": TEST_PASSWORD, "new_password": "short"},
     )
-    assert resp.status_code == 422
+    assert resp.status_code == 400
+
+
+def test_hemis_number_links_one_account(client, db_session, seed_users):
+    _login(client, "admin@test.com")
+    employee, other = seed_users["employee"], seed_users["other_employee"]
+    assert client.patch(f"/api/v1/users/{employee.id}", json={"hemis_employee_id_number": "abc"}).status_code == 422
+    body = client.patch(f"/api/v1/users/{employee.id}", json={"hemis_employee_id_number": "3004"})
+    assert body.json()["hemis_employee_id_number"] == "3004"
+    assert client.patch(f"/api/v1/users/{other.id}", json={"hemis_employee_id_number": "3004"}).status_code == 409
+
+
+def test_norm_applies_to_same_title_everywhere(client, db_session, seed_users, seed_departments, seed_employee_with_position):
+    _login(client, "admin@test.com")
+    rows = client.put("/api/v1/positions/norms", json={"title": "Developer", "minimal_score": 55}).json()
+    assert rows == [{"title": "Developer", "minimal_score": 55, "teacher_count": 1}]
+    _login(client, "employee@test.com")
+    assert client.get("/api/v1/dashboard/my-kpi").json()["minimal_score"] == 55
+    assert client.put("/api/v1/positions/norms", json={"title": "Developer", "minimal_score": 1}).status_code == 403
+
+
+def test_admin_cannot_restrict_or_restore_privileged_accounts(client, seed_users):
+    client.post("/api/v1/auth/login", json={"email": "admin@test.com", "password": "pass1234"})
+    for key in ("super_admin", "admin"):
+        uid = seed_users[key].id
+        assert client.patch(f"/api/v1/users/{uid}/restrict", json={"is_restricted": True}).status_code == 403
+        assert client.patch(f"/api/v1/users/{uid}/restore").status_code == 403
+    assert client.patch(f"/api/v1/users/{seed_users['employee'].id}/restrict", json={"is_restricted": True}).status_code == 200

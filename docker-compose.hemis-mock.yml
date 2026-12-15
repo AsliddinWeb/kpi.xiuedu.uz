@@ -1,0 +1,24 @@
+# Haqiqiy HEMIS kalitlarisiz to'liq jarayonni lokal sinash:
+#   docker compose -f docker-compose.yml -f docker-compose.hemis-mock.yml up -d
+services:
+  mock-hemis:
+    build: ./backend
+    command: ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "6190", "--reload"]
+    working_dir: /mock
+    volumes:
+      - ./dev/mock_hemis:/mock
+    ports:
+      - "127.0.0.1:6190:6190"
+    networks:
+      default:
+        aliases: [mock-hemis.localhost]
+
+  backend: &mock_settings
+    environment:
+      HEMIS_BASE_URL: http://mock-hemis.localhost:6190
+      HEMIS_REST_BASE_URL: http://mock-hemis.localhost:6190/rest
+      HEMIS_CLIENT_ID: mock
+      HEMIS_CLIENT_SECRET: mock
+      HEMIS_API_TOKEN: mock-token
+
+  worker: *mock_settings

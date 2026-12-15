@@ -1,37 +1,29 @@
-import { IconClipboardOff } from "@tabler/icons-react";
-import { getLocale, getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
-import WorkPlanWorkspace from "@/components/work-plan/WorkPlanWorkspace";
+import PlanView from "@/components/work-plan/PlanView";
+import PlanTabs from "@/components/work-plan/PlanTabs";
+import StartPlan from "@/components/work-plan/StartPlan";
 import { getMe } from "@/lib/auth";
-import { getKpiTemplate } from "@/lib/kpiTemplates";
-import { getWorkPlans } from "@/lib/workPlans";
+import { apiGet } from "@/lib/server";
+import type { Badges } from "@/lib/types";
+import { lastEvent, type Catalog, type WorkPlan } from "@/lib/workPlans";
 
-export default async function WorkPlanPage() {
-  const locale = await getLocale();
-  const user = await getMe(locale);
-  if (!user) redirect("/login");
-
-  const t = await getTranslations("workPlan");
-
-  if (user.kpi_template_id == null) {
-    return (
-      <div>
-        <h1 className="mb-6 text-xl font-semibold text-text-1">{t("heading")}</h1>
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border bg-surface px-6 py-16 text-center">
-          <IconClipboardOff size={32} stroke={1.5} className="text-text-3" />
-          <p className="text-sm font-semibold text-text-1">{t("noTemplateAssigned")}</p>
-        </div>
-      </div>
-    );
-  }
-
-  const template = await getKpiTemplate(locale, user.kpi_template_id);
-  const plans = await getWorkPlans(locale, user.id);
-
+export default async function WorkPlanPage({ searchParams }: { searchParams: Promise<{ mine?: string }> }) {
+  const [me, { mine }] = await Promise.all([getMe(), searchParams]);
+  if (!me?.capabilities.can_teach) redirect("/dashboard/work-plan/team");
+  const leads = me.capabilities.has_team || me.capabilities.can_monitor;
+  const [plan, catalog, badges] = await Promise.all([
+    apiGet<WorkPlan>("/work-plans/mine"),
+    apiGet<Catalog>("/work-plans/catalog"),
+    leads ? apiGet<Badges>("/notifications/badges") : null,
+  ]);
+  const ownWork = plan?.status === "returned" || (plan?.status === "approved" && lastEvent(plan, "report_returned", "reported")?.action === "report_returned");
+  const waiting = Math.max(0, (badges?.plans ?? 0) - (ownWork ? 1 : 0));
+  // Rahbarni xodimlar rejasi kutayotgan bo'lsa, menyudagi son aynan o'sha ro'yxatga olib boradi.
+  if (waiting > 0 && !ownWork && !mine) redirect("/dashboard/work-plan/team");
   return (
     <div>
-      <h1 className="mb-6 text-xl font-semibold text-text-1">{t("heading")}</h1>
-      <WorkPlanWorkspace template={template} initialPlans={plans} defaultPeriod={template?.academic_year ?? ""} />
+      {leads && <PlanTabs active="mine" waiting={waiting} />}
+      {plan && catalog ? <PlanView key={plan.id} initial={plan} catalog={catalog} /> : <StartPlan />}
     </div>
   );
 }

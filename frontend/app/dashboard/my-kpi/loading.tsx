@@ -1,10 +1,11 @@
-import { Skeleton, TableSkeleton } from "@/components/ui/skeleton";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export default function MyKpiLoading() {
   return (
-    <div>
-      <Skeleton className="mb-6 h-6 w-48" />
-      <TableSkeleton rows={5} cols={3} />
+    <div className="space-y-5">
+      <Skeleton className="h-28 w-full" />
+      <Skeleton className="h-52 w-full" />
+      <Skeleton className="h-96 w-full" />
     </div>
   );
 }

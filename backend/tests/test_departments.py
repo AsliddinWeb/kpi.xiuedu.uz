@@ -1,4 +1,4 @@
-from tests.conftest import TEST_PASSWORD
+from tests.conftest import STRONG_PASSWORD, TEST_PASSWORD
 
 
 def _login(client, email):
@@ -6,10 +6,20 @@ def _login(client, email):
     assert resp.status_code == 200
 
 
-def test_list_departments_requires_admin(client, seed_users, seed_departments):
-    _login(client, "manager@test.com")
-    resp = client.get("/api/v1/departments")
-    assert resp.status_code == 403
+def test_departments_hidden_from_employees_and_funds_from_managers(client, db_session, seed_users, seed_departments):
+    seed_departments["dev_position"].bonus_fund = 5_000_000
+    db_session.commit()
+
+    def funds(email):
+        _login(client, email)
+        resp = client.get("/api/v1/departments")
+        assert resp.status_code == 200
+        return [p["bonus_fund"] for d in resp.json() for p in d["positions"]]
+
+    assert funds("admin@test.com") == [5_000_000]
+    assert funds("manager@test.com") == [None]
+    _login(client, "employee@test.com")
+    assert client.get("/api/v1/departments").status_code == 403
 
 
 def test_list_departments_includes_nested_positions(client, seed_users, seed_departments):
@@ -120,7 +130,7 @@ def test_delete_position_blocked_when_assigned(client, seed_users, seed_departme
         "/api/v1/users",
         json={
             "email": "assigned@test.com",
-            "password": "somepassword",
+            "password": STRONG_PASSWORD,
             "full_name": "Assigned",
             "role": "employee",
             "department_id": it_id,
@@ -156,3 +166,24 @@ def test_update_position_minimal_score(client, seed_users, seed_departments):
     resp = client.patch(f"/api/v1/positions/{position_id}", json={"minimal_score": 70})
     assert resp.status_code == 200
     assert resp.json()["minimal_score"] == 70
+
+
+def test_department_parent_can_be_cleared_but_not_looped(client, seed_users, seed_departments):
+    _login(client, "superadmin@test.com")
+    top = client.post("/api/v1/departments", json={"name": "Fakultet", "department_type": "faculty"}).json()["id"]
+    low = client.post("/api/v1/departments", json={"name": "Kafedra", "parent_department_id": top}).json()["id"]
+    assert client.patch(f"/api/v1/departments/{top}", json={"parent_department_id": low}).status_code == 400
+    assert client.patch(f"/api/v1/departments/{low}", json={"name": "Yangi nom"}).json()["parent_department_id"] == top
+    assert client.patch(f"/api/v1/departments/{low}", json={"parent_department_id": None}).json()["parent_department_id"] is None
+    assert client.patch(f"/api/v1/departments/{low}", json={"name": "   "}).status_code == 422
+    assert client.patch(f"/api/v1/departments/{low}", json={"name": "x" * 300}).status_code == 422
+
+
+def test_position_amounts_can_be_cleared(client, seed_users, seed_departments):
+    _login(client, "superadmin@test.com")
+    url = f"/api/v1/positions/{seed_departments['dev_position'].id}"
+    assert client.patch(url, json={"bonus_fund": 500, "minimal_score": 40}).json()["minimal_score"] == 40
+    kept = client.patch(url, json={"title": "Dotsent"}).json()
+    assert kept["bonus_fund"] == 500 and kept["minimal_score"] == 40
+    cleared = client.patch(url, json={"bonus_fund": None, "minimal_score": None}).json()
+    assert cleared["bonus_fund"] is None and cleared["minimal_score"] is None

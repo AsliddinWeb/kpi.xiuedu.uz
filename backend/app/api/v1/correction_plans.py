@@ -1,18 +1,22 @@
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import OVERSIGHT_ROLES, require_role
+from app.api.deps import MONITOR_ROLES, get_current_user, require_role
 from app.core.i18n import get_locale, t
 from app.db.session import get_db
 from app.models.correction_plan import CorrectionPlan, CorrectionPlanStage, CorrectionPlanStatus
 from app.models.user import User
 from app.schemas.governance import CorrectionPlanCreate, CorrectionPlanOut, CorrectionPlanResolve
 from app.services.audit import log_action
+from app.services.notifications import notify
 
 router = APIRouter(prefix="/correction-plans", tags=["correction-plans"])
+
+
+HREF = "/dashboard/governance?tab=plans"
 
 
 def _to_out(db: Session, plan: CorrectionPlan) -> CorrectionPlanOut:
@@ -32,6 +36,7 @@ def _to_out(db: Session, plan: CorrectionPlan) -> CorrectionPlanOut:
         target_months=plan.target_months,
         deadline_at=plan.deadline_at,
         min_score_met=plan.min_score_met,
+        resolution_comment=plan.resolution_comment,
         load_restored=plan.load_restored,
         positive_dynamics=plan.positive_dynamics,
     )
@@ -41,9 +46,13 @@ def _to_out(db: Session, plan: CorrectionPlan) -> CorrectionPlanOut:
 def list_correction_plans(
     user_id: int | None = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_role(*OVERSIGHT_ROLES, "manager")),
+    current_user: User = Depends(get_current_user),
 ) -> list[CorrectionPlanOut]:
+    """O'qituvchi o'zining, rahbar o'z xodimlarining, rahbariyat barchaning choralarini ko'radi."""
     query = select(CorrectionPlan)
+    if current_user.role not in MONITOR_ROLES:
+        team = select(User.id).where(User.manager_id == current_user.id)
+        query = query.where(or_(CorrectionPlan.user_id == current_user.id, CorrectionPlan.user_id.in_(team)))
     if user_id is not None:
         query = query.where(CorrectionPlan.user_id == user_id)
     plans = db.scalars(query.order_by(CorrectionPlan.started_at.desc())).all()
@@ -65,7 +74,7 @@ def create_correction_plan(
     except ValueError:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=t("invalid_status", locale))
 
-    # Nizom 3.3 ladder: one active plan at a time; warning follows a load reduction; termination follows two warnings.
+    # Nizom 3.3 zinasi: individual reja -> yuklamani 25% ga tushirish -> ogohlantirish (2 marta) -> shartnomani bekor qilish.
     active_exists = db.scalar(
         select(CorrectionPlan.id).where(
             CorrectionPlan.user_id == payload.user_id, CorrectionPlan.status == CorrectionPlanStatus.active
@@ -75,9 +84,11 @@ def create_correction_plan(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=t("correction_plan_active_exists", locale))
     prior_stages = db.scalars(
         select(CorrectionPlan.stage).where(
-            CorrectionPlan.user_id == payload.user_id, CorrectionPlan.positive_dynamics.is_(False)
+            CorrectionPlan.user_id == payload.user_id, CorrectionPlan.min_score_met.is_(False)
         )
     ).all()
+    if stage == CorrectionPlanStage.load_reduction and CorrectionPlanStage.individual_plan not in prior_stages:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=t("correction_plan_stage_order", locale))
     if stage == CorrectionPlanStage.warning and CorrectionPlanStage.load_reduction not in prior_stages:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=t("correction_plan_stage_order", locale))
     if (
@@ -88,7 +99,7 @@ def create_correction_plan(
 
     load_reduction_percent = payload.load_reduction_percent
     if stage == CorrectionPlanStage.load_reduction and load_reduction_percent is None:
-        load_reduction_percent = 25.0  # Nizom 3.3: main teaching load is cut down to 25%
+        load_reduction_percent = 25.0  # Nizom 3.3: main teaching load is "25 foizgacha qisqartiriladi" - o'quv yuklamasi ko'pi bilan 25% ga kamayadi
 
     plan = CorrectionPlan(
         target_months=payload.target_months,
@@ -103,7 +114,8 @@ def create_correction_plan(
     db.add(plan)
     db.flush()
 
-    log_action(db, current_user.id, "create", "correction_plan", plan.id)
+    notify(db, [plan.user_id], "correction_plan_started", {"stage": stage.value, "reason": plan.reason}, HREF)
+    log_action(db, current_user.id, "create", "correction_plan", plan.id, details={"stage": stage.value})
     db.commit()
     db.refresh(plan)
     return _to_out(db, plan)
@@ -113,7 +125,7 @@ def create_correction_plan(
 def resolve_correction_plan(
     plan_id: int,
     request: Request,
-    payload: CorrectionPlanResolve | None = None,
+    payload: CorrectionPlanResolve,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role("super_admin", "admin")),
 ) -> CorrectionPlanOut:
@@ -125,7 +137,8 @@ def resolve_correction_plan(
     if plan.status == CorrectionPlanStatus.resolved:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=t("invalid_status", locale))
 
-    min_score_met = payload.min_score_met if payload else False
+    min_score_met = payload.min_score_met
+    plan.resolution_comment = payload.comment
     plan.status = CorrectionPlanStatus.resolved
     plan.resolved_at = datetime.now(timezone.utc)
     plan.min_score_met = min_score_met
@@ -134,6 +147,9 @@ def resolve_correction_plan(
         plan.positive_dynamics = True
         plan.load_restored = plan.stage == CorrectionPlanStage.load_reduction
 
+    notify(
+        db, [plan.user_id], "correction_plan_closed", {"stage": plan.stage.value, "met": str(min_score_met).lower(), "comment": payload.comment}, HREF,
+    )
     log_action(db, current_user.id, "resolve", "correction_plan", plan.id)
     db.commit()
     db.refresh(plan)

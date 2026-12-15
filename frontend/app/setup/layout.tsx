@@ -5,7 +5,7 @@ import { getSetupStatus } from "@/lib/setup";
 
 export default async function SetupLayout({ children }: { children: React.ReactNode }) {
   const locale = await getLocale();
-  const user = await getMe(locale);
+  const user = await getMe();
   if (!user) redirect("/login");
 
   const status = await getSetupStatus(locale);

@@ -8,12 +8,15 @@ from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.i18n import get_locale, t
 from app.core.rate_limit import limiter
-from app.db.bootstrap import bootstrap_super_admin
+from app.core.middleware import SecurityMiddleware
+from app.db.bootstrap import bootstrap_nizom_templates, bootstrap_super_admin
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    settings.assert_production_ready()
     bootstrap_super_admin()
+    bootstrap_nizom_templates()
     yield
 
 
@@ -26,6 +29,7 @@ app = FastAPI(
     openapi_url=None if _is_production else "/openapi.json",
 )
 app.state.limiter = limiter
+app.add_middleware(SecurityMiddleware)
 app.include_router(api_router)
 
 

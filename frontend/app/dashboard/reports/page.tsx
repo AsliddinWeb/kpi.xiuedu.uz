@@ -1,35 +1,46 @@
-import { getLocale, getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
-import ReportsWorkspace from "@/components/reports/ReportsWorkspace";
-import { REPORTS_VIEWERS } from "@/components/dashboard/nav-items";
+import { isOversight } from "@/components/dashboard/nav-items";
+import ReportsView, { type BonusRow, type BonusStatus, type ResultRow } from "@/components/reports/ReportsView";
 import { getMe } from "@/lib/auth";
 import { getDepartmentComparison } from "@/lib/dashboard";
+import { getDepartments } from "@/lib/departments";
+import { getEmployees } from "@/lib/employees";
 import { getExports } from "@/lib/exports";
-import { getKpiTemplates } from "@/lib/kpiTemplates";
+import { currentAcademicYear, tashkentToday } from "@/lib/format";
+import { apiGet } from "@/lib/server";
+import type { LeaderSlot, TemplateSummary } from "@/lib/types";
 
-export default async function ReportsPage() {
-  const locale = await getLocale();
-  const user = await getMe(locale);
-  if (!user) redirect("/login");
-  if (!REPORTS_VIEWERS(user.role)) redirect("/dashboard");
+type Result = { id: number; user_id: number; total_score: number; status: "computed" | "approved"; approval_comment: string | null; unfinished: number; missing_leaders: LeaderSlot[] };
 
-  const [departments, exportsList, templates] = await Promise.all([
-    getDepartmentComparison(locale),
-    getExports(locale),
-    getKpiTemplates(locale),
+export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ period?: string }> }) {
+  const [me, { period: asked }] = await Promise.all([getMe(), searchParams]);
+  if (!me || !isOversight({ role: me.role, caps: me.capabilities })) redirect("/dashboard");
+  const period = /^\d{4}-\d{4}$/.test(asked ?? "") ? asked! : currentAcademicYear();
+  const [results, people, departments, comparison, bonuses, bonusStatus, exportsList, templates, deadline] = await Promise.all([
+    apiGet<Result[]>(`/kpi-results?period=${period}`),
+    getEmployees(),
+    getDepartments(),
+    getDepartmentComparison(period),
+    apiGet<BonusRow[]>(`/bonuses?period=${period}`),
+    apiGet<BonusStatus>(`/bonuses/status?period=${period}`),
+    getExports(),
+    apiGet<TemplateSummary[]>("/kpi-templates"),
+    apiGet<{ recommendation_from: string }>(`/force-majeure/deadlines/${period}`),
   ]);
-  const academicYears = Array.from(new Set(templates.map((tpl) => tpl.academic_year))).sort().reverse();
-  const t = await getTranslations("reports");
-
+  const person = new Map(people.map((p) => [p.id, p]));
+  const department = new Map(departments.map((d) => [d.id, d.name]));
+  const rows: ResultRow[] = (results ?? [])
+    // Ishdan ketgan xodim faqat natijasi tasdiqlangan bo'lsa ko'rinadi (ustama hisobida qoladi).
+    .filter((r) => (person.get(r.user_id)?.is_active || r.status === "approved") && (person.get(r.user_id)?.is_teacher || r.total_score > 0))
+    .map((r) => {
+      const p = person.get(r.user_id);
+      return { ...r, full_name: p?.full_name ?? `#${r.user_id}`, department: (p?.department_id && department.get(p.department_id)) || null };
+    })
+    .sort((a, b) => b.total_score - a.total_score);
+  const years = [...new Set([currentAcademicYear(), ...(templates ?? []).map((x) => x.academic_year)])].filter((y) => /^\d{4}-\d{4}$/.test(y)).sort().reverse();
+  const from = deadline?.recommendation_from ?? null;
+  const approvalFrom = from && from > tashkentToday() ? from : null;
   return (
-    <div>
-      <h1 className="mb-6 text-xl font-semibold text-text-1">{t("heading")}</h1>
-      <ReportsWorkspace
-        departments={departments}
-        initialExports={exportsList}
-        viewerRole={user.role}
-        academicYears={academicYears}
-      />
-    </div>
+    <ReportsView key={period} period={period} years={years} isAdmin={me.capabilities.is_admin} approvalFrom={approvalFrom} results={rows} departments={comparison} bonuses={bonuses ?? []} bonusStatus={bonusStatus} exports={exportsList} />
   );
 }

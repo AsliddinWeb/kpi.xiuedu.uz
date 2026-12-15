@@ -10,6 +10,8 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.security import hash_password
 from app.models.user import AuthProvider, User, UserRole
+from app.services import sessions
+from app.services.teacher import person_name
 
 # Field set requested from HEMIS's OAuth resource-owner endpoint
 # (oauth/api/user) - matches the "employee" scope shown in HEMIS's own
@@ -22,6 +24,10 @@ HEMIS_PROFILE_FIELDS = (
 
 class HemisOAuthError(Exception):
     """Raised when the HEMIS authorize/token exchange or profile fetch fails."""
+
+
+class HemisAccessDenied(Exception):
+    """HEMIS hisobi haqiqiy, lekin bu tizimga kirishga haqli emas."""
 
 
 def build_authorize_url(state: str) -> str:
@@ -49,7 +55,7 @@ def exchange_code_for_token(code: str) -> str:
         timeout=15,
     )
     if response.status_code != 200:
-        raise HemisOAuthError(f"token exchange failed: {response.status_code} {response.text[:300]}")
+        raise HemisOAuthError(f"token exchange failed: {response.status_code}")
     body = response.json()
     access_token = body.get("access_token")
     if not access_token:
@@ -65,7 +71,7 @@ def fetch_hemis_profile(access_token: str) -> dict[str, Any]:
         timeout=15,
     )
     if response.status_code != 200:
-        raise HemisOAuthError(f"profile fetch failed: {response.status_code} {response.text[:300]}")
+        raise HemisOAuthError(f"profile fetch failed: {response.status_code}")
     body = response.json()
     # HEMIS's data endpoints commonly wrap the payload as {"success": true, "data": {...}}.
     return body.get("data", body) if isinstance(body, dict) else body
@@ -85,52 +91,73 @@ def _parse_birth_date(value: Any) -> date | None:
 def _display_name(profile: dict[str, Any]) -> str:
     name = profile.get("name")
     if name:
-        return str(name)
+        return person_name(str(name))
     parts = [profile.get("surname"), profile.get("firstname"), profile.get("patronymic")]
     joined = " ".join(str(p) for p in parts if p)
-    return joined or str(profile.get("login") or profile.get("email") or "HEMIS foydalanuvchisi")
+    return person_name(joined) or str(profile.get("login") or profile.get("email") or "HEMIS foydalanuvchisi")
+
+
+# HEMIS hisobi email orqali bog'lanishi mumkin bo'lgan rollar. Boshqaruv rollari faqat
+# HEMIS tomonidan beriladigan xodim ID raqami bo'yicha bog'lanadi - aks holda HEMIS'da
+# emailini o'zgartirgan odam rahbar hisobini egallab olishi mumkin edi.
+EMAIL_LINKABLE_ROLES = (UserRole.employee,)
 
 
 def find_or_create_user(db: Session, profile: dict[str, Any]) -> User:
-    """Match an incoming HEMIS profile to a local User (by hemis_uuid, then by
-    email), or provision a brand-new one. Never overwrites locally-managed
-    fields (role, department, position, kpi_template) on an existing match -
-    those stay under this app's own admin control; only the hemis_* mirror
-    columns and auth_provider are kept in sync on every login.
-    """
+    """HEMIS profilini lokal foydalanuvchiga bog'laydi (uuid -> xodim ID -> email) yoki yangi
+    hisob yaratadi. Lavozim, kafedra, daraja, jadval va rol keyingi qadamda xodimlar ro'yxatidan olinadi
+    (services/hemis_rest.py, services/duties.py): bu profildagi ma'lumotga rol bermaymiz."""
+    if str(profile.get("type") or "employee").lower() == "student":
+        raise HemisAccessDenied("student")
+
     hemis_uuid = str(profile.get("uuid") or "") or None
+    employee_number = str(profile.get("employee_id_number") or "") or None
     email = (profile.get("email") or "").strip().lower() or None
+    if not hemis_uuid and not employee_number:
+        raise HemisAccessDenied("no_identifier")
 
     user = None
     if hemis_uuid:
         user = db.scalar(select(User).where(User.hemis_uuid == hemis_uuid))
-    if user is None and email:
-        user = db.scalar(select(User).where(User.email == email))
+    if user is None and employee_number:
+        user = db.scalar(
+            select(User).where(User.hemis_employee_id_number == employee_number, User.hemis_uuid.is_(None))
+        )
+    email_owner = db.scalar(select(User).where(User.email == email)) if email else None
+    if user is None and email_owner is not None:
+        if email_owner.hemis_uuid is not None or email_owner.role not in EMAIL_LINKABLE_ROLES:
+            raise HemisAccessDenied("email_taken")
+        user = email_owner
 
     if user is None:
         user = User(
-            email=email or f"hemis-{hemis_uuid or secrets.token_hex(6)}@hemis.local",
+            email=email or f"hemis-{hemis_uuid or employee_number}@hemis.local",
             password_hash=hash_password(secrets.token_urlsafe(32)),
             full_name=_display_name(profile),
             role=UserRole.employee,
         )
         db.add(user)
 
+    if user.auth_provider != AuthProvider.hemis and user.role not in (UserRole.super_admin, UserRole.admin):
+        # Hisobni ochgan administrator bilgan parol endi ishlamaydi: shaxsni faqat HEMIS tasdiqlaydi.
+        user.password_hash = hash_password(secrets.token_urlsafe(32))
+        user.must_change_password = False
+        if user.id:
+            sessions.revoke_all(db, user.id)
     user.auth_provider = AuthProvider.hemis
     user.hemis_uuid = hemis_uuid or user.hemis_uuid
-    user.hemis_id = str(profile.get("id")) if profile.get("id") is not None else user.hemis_id
-    user.hemis_employee_id_number = profile.get("employee_id_number") or user.hemis_employee_id_number
+    user.hemis_employee_id_number = employee_number or user.hemis_employee_id_number
+    user.full_name = _display_name(profile)
     user.hemis_login = profile.get("login") or user.hemis_login
     user.hemis_type = profile.get("type") or user.hemis_type
     roles = profile.get("roles")
     if roles is not None:
-        user.hemis_roles = ",".join(str(r) for r in roles) if isinstance(roles, list) else str(roles)
+        names = [str(r.get("name") or r.get("code")) if isinstance(r, dict) else str(r) for r in roles] if isinstance(roles, list) else [str(roles)]
+        user.hemis_roles = ",".join(names)[:500]
     user.hemis_first_name = profile.get("firstname") or user.hemis_first_name
     user.hemis_surname = profile.get("surname") or user.hemis_surname
     user.hemis_patronymic = profile.get("patronymic") or user.hemis_patronymic
-    parsed_birth_date = _parse_birth_date(profile.get("birth_date"))
-    if parsed_birth_date:
-        user.hemis_birth_date = parsed_birth_date
+    user.hemis_birth_date = _parse_birth_date(profile.get("birth_date")) or user.hemis_birth_date
     if profile.get("university_id") is not None:
         user.hemis_university_id = str(profile.get("university_id"))
     user.hemis_phone = profile.get("phone") or user.hemis_phone

@@ -2,11 +2,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import CONFIG_ROLES, OVERSIGHT_ROLES, RECTOR_ROLES, can_manage_employee, get_current_user, require_role
+from app.api.deps import MONITOR_ROLES, can_manage_employee, get_current_user, require_role
 from app.core.i18n import get_locale, t
+from app.core.periods import current_academic_year
 from app.db.session import get_db
 from app.models.ariza import Ariza, ArizaStatus
-from app.models.category_head_approver import CategoryHeadApprover
+from app.models.category_responsible import CategoryResponsible
+from app.models.correction_act import CorrectionAct, CorrectionActStatus
 from app.models.correction_plan import CorrectionPlan, CorrectionPlanStatus
 from app.models.department import Department
 from app.models.force_majeure import ForceMajeureDeclaration, ForceMajeureStatus
@@ -15,16 +17,18 @@ from app.models.kpi_indicator import KpiIndicator
 from app.models.kpi_result import KpiResult, KpiResultStatus
 from app.models.position import Position
 from app.models.user import User, UserRole
+from app.nizom.definition import REVIEWABLE_CATEGORY_CODES
 from app.schemas.dashboard import (
     DepartmentComparisonRow,
     LeaderboardRow,
-    MyKpiIndicatorRow,
-    MyKpiSubmissionRow,
+    MyKpiOut,
     OrganizationSummary,
-    RectorSummary,
+    OverviewOut,
+    PipelineRow,
     TeamMemberSummary,
 )
-from app.services.rank_override import category_max_lookup, indicator_max_lookup
+from app.services.my_kpi import build_my_kpi
+from app.services.scoring import performance_group
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
@@ -42,12 +46,12 @@ def _latest_result_by_user(results: list[KpiResult]) -> dict[int, KpiResult]:
 def team_summary(
     period: str | None = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_role("manager", *OVERSIGHT_ROLES)),
+    current_user: User = Depends(require_role("manager", *MONITOR_ROLES)),
 ) -> list[TeamMemberSummary]:
     if current_user.role == UserRole.manager:
         team = db.scalars(select(User).where(User.manager_id == current_user.id)).all()
     else:
-        team = db.scalars(select(User).where(User.role.in_([UserRole.manager, UserRole.employee]))).all()
+        team = db.scalars(select(User).where(User.kpi_template_id.is_not(None), User.is_active.is_(True))).all()
 
     user_ids = [u.id for u in team]
     query = select(KpiResult).where(KpiResult.user_id.in_(user_ids)) if user_ids else None
@@ -74,7 +78,7 @@ def team_summary(
 def organization_summary(
     period: str | None = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_role(*OVERSIGHT_ROLES)),
+    current_user: User = Depends(require_role(*MONITOR_ROLES)),
 ) -> OrganizationSummary:
     total_employees = db.scalar(select(func.count()).select_from(User)) or 0
     total_departments = db.scalar(select(func.count()).select_from(Department)) or 0
@@ -104,7 +108,7 @@ def organization_summary(
 def department_comparison(
     period: str | None = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_role(*OVERSIGHT_ROLES)),
+    current_user: User = Depends(require_role(*MONITOR_ROLES)),
 ) -> list[DepartmentComparisonRow]:
     departments = db.scalars(select(Department)).all()
     users = db.scalars(select(User)).all()
@@ -133,69 +137,54 @@ def department_comparison(
     return rows
 
 
-@router.get("/rector-summary", response_model=RectorSummary)
-def rector_summary(
+@router.get("/overview", response_model=OverviewOut)
+def overview(
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_role(*OVERSIGHT_ROLES)),
-) -> RectorSummary:
-    if current_user.role in CONFIG_ROLES:
-        pending_query = select(Ariza.id).where(Ariza.status == ArizaStatus.pending_head_approval)
-    else:
-        own_category_ids = db.scalars(
-            select(CategoryHeadApprover.kpi_category_id).where(
-                CategoryHeadApprover.user_id == current_user.id, CategoryHeadApprover.kpi_indicator_id.is_(None)
-            )
-        ).all()
-        own_indicator_ids = db.scalars(
-            select(CategoryHeadApprover.kpi_indicator_id).where(
-                CategoryHeadApprover.user_id == current_user.id, CategoryHeadApprover.kpi_indicator_id.is_not(None)
-            )
-        ).all()
-        eligible_indicator_ids = list(
-            db.scalars(select(KpiIndicator.id).where(KpiIndicator.kpi_category_id.in_(own_category_ids))).all()
-        ) + list(own_indicator_ids)
-        pending_query = (
-            select(Ariza.id).where(
-                Ariza.status == ArizaStatus.pending_head_approval,
-                Ariza.kpi_indicator_id.in_(eligible_indicator_ids),
-            )
-            if eligible_indicator_ids
-            else None
-        )
-    pending_head_approvals = (
-        (db.scalar(select(func.count()).select_from(pending_query.subquery())) or 0)
-        if pending_query is not None
-        else 0
-    )
+    current_user: User = Depends(require_role(*MONITOR_ROLES)),
+) -> OverviewOut:
+    """Rahbariyat, sifat bo'limi va administrator bosh sahifasi: jarayon qayerda turibdi."""
+    period = current_academic_year()
+    tracks = dict(db.execute(
+        select(User.kpi_track, func.count()).where(User.is_active.is_(True), User.kpi_template_id.is_not(None)).group_by(User.kpi_track)
+    ).all())
+    pipeline: dict[str, dict[str, int]] = {code: {s.value: 0 for s in ArizaStatus} for code in REVIEWABLE_CATEGORY_CODES}
+    for code, ariza_status, count in db.execute(
+        select(KpiCategory.code, Ariza.status, func.count())
+        .join(KpiIndicator, KpiIndicator.kpi_category_id == KpiCategory.id).join(Ariza, Ariza.kpi_indicator_id == KpiIndicator.id)
+        .where(Ariza.period == period, Ariza.deleted_at.is_(None), KpiCategory.code.is_not(None))
+        .group_by(KpiCategory.code, Ariza.status)
+    ).all():
+        if code in pipeline:
+            pipeline[code][ariza_status.value] = count
 
-    active_correction_plans = (
-        db.scalar(
-            select(func.count())
-            .select_from(CorrectionPlan)
-            .where(CorrectionPlan.status == CorrectionPlanStatus.active)
-        )
-        or 0
-    )
-    active_force_majeure = (
-        db.scalar(
-            select(func.count())
-            .select_from(ForceMajeureDeclaration)
-            .where(ForceMajeureDeclaration.status != ForceMajeureStatus.resolved)
-        )
-        or 0
-    )
-    total_employees = db.scalar(select(func.count()).select_from(User)) or 0
+    groups = {"high": 0, "medium": 0, "low": 0}
+    scores = []
+    for score, minimal in db.execute(
+        select(KpiResult.total_score, Position.minimal_score).join(User, User.id == KpiResult.user_id)
+        .join(Position, Position.id == User.position_id, isouter=True)
+        .where(KpiResult.period == period, User.is_active.is_(True), User.kpi_template_id.is_not(None))
+    ).all():
+        scores.append(score)
+        group = performance_group(score, minimal)
+        if group:
+            groups[group] += 1
 
-    results = db.scalars(select(KpiResult)).all()
-    scored = [r.total_score for r in results]
-    organization_average_score = round(sum(scored) / len(scored), 2) if scored else None
+    def count_of(model, *conditions) -> int:
+        return db.scalar(select(func.count()).select_from(model).where(*conditions)) or 0
 
-    return RectorSummary(
-        pending_head_approvals=pending_head_approvals,
-        active_correction_plans=active_correction_plans,
-        active_force_majeure=active_force_majeure,
-        total_employees=total_employees,
-        organization_average_score=organization_average_score,
+    return OverviewOut(
+        period=period, teachers_titled=tracks.get("titled", 0), teachers_untitled=tracks.get("untitled", 0),
+        average_score=round(sum(scores) / len(scores), 2) if scores else None,
+        pipeline=[PipelineRow(category_code=code, **counts) for code, counts in pipeline.items()],
+        groups=groups,
+        pending_acts=count_of(CorrectionAct, CorrectionAct.status == CorrectionActStatus.pending),
+        active_correction_plans=count_of(CorrectionPlan, CorrectionPlan.status == CorrectionPlanStatus.active),
+        active_force_majeure=count_of(ForceMajeureDeclaration, ForceMajeureDeclaration.status != ForceMajeureStatus.resolved),
+        sync_errors=count_of(User, User.is_active.is_(True), User.hemis_sync_error.is_not(None)),
+        unassigned_categories=[
+            code for code in REVIEWABLE_CATEGORY_CODES
+            if count_of(CategoryResponsible, CategoryResponsible.category_code == code) == 0
+        ],
     )
 
 
@@ -206,7 +195,9 @@ def leaderboard(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> list[LeaderboardRow]:
-    template_users = db.scalars(select(User).where(User.kpi_template_id == kpi_template_id)).all()
+    template_users = db.scalars(
+        select(User).where(User.kpi_template_id == kpi_template_id, User.is_active.is_(True))
+    ).all()
     user_ids = [u.id for u in template_users]
     results = (
         db.scalars(
@@ -242,101 +233,19 @@ def leaderboard(
     return rows
 
 
-@router.get("/my-kpi", response_model=list[MyKpiIndicatorRow])
+@router.get("/my-kpi", response_model=MyKpiOut)
 def my_kpi(
-    period: str,
     request: Request,
     user_id: int | None = None,
+    period: str | None = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> list[MyKpiIndicatorRow]:
+) -> MyKpiOut:
+    """O'qituvchining to'liq KPI varag'i: HEMIS ma'lumotlari, fanlari va Nizom jadvali bo'yicha ballari."""
     locale = get_locale(request)
-    if user_id is None or user_id == current_user.id:
-        target_user = current_user
-    else:
-        target_user = db.get(User, user_id)
-        if target_user is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=t("user_not_found", locale))
-        if current_user.role not in OVERSIGHT_ROLES and not can_manage_employee(current_user, target_user):
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=t("not_enough_permissions", locale))
-
-    if target_user.kpi_template_id is None:
-        return []
-
-    categories = db.scalars(
-        select(KpiCategory)
-        .where(KpiCategory.kpi_template_id == target_user.kpi_template_id)
-        .order_by(KpiCategory.order_index)
-    ).all()
-    category_by_id = {c.id: c for c in categories}
-    indicators = db.scalars(
-        select(KpiIndicator)
-        .where(KpiIndicator.kpi_category_id.in_(list(category_by_id.keys())))
-        .order_by(KpiIndicator.order_index)
-    ).all()
-    indicators_by_category: dict[int, list[KpiIndicator]] = {}
-    for indicator in indicators:
-        indicators_by_category.setdefault(indicator.kpi_category_id, []).append(indicator)
-    ordered_indicators = [ind for category in categories for ind in indicators_by_category.get(category.id, [])]
-
-    arizalar = db.scalars(
-        select(Ariza).where(
-            Ariza.user_id == target_user.id,
-            Ariza.period == period,
-            Ariza.deleted_at.is_(None),
-        )
-    ).all()
-    arizalar_by_indicator: dict[int, list[Ariza]] = {}
-    for ariza in arizalar:
-        arizalar_by_indicator.setdefault(ariza.kpi_indicator_id, []).append(ariza)
-
-    indicator_max_overrides = indicator_max_lookup(db, [i.id for i in ordered_indicators], target_user)
-    category_max_overrides = category_max_lookup(db, list(category_by_id.keys()), target_user)
-
-    rows = []
-    for indicator in ordered_indicators:
-        indicator_arizalar = sorted(
-            arizalar_by_indicator.get(indicator.id, []), key=lambda a: a.submitted_at, reverse=True
-        )
-        category = category_by_id[indicator.kpi_category_id]
-        indicator_max = indicator_max_overrides.get(indicator.id, indicator.max_score)
-        category_max = category_max_overrides.get(category.id, category.max_score)
-        expected_status = ArizaStatus.approved if category.requires_head_approval else ArizaStatus.scored
-        awarded_total = min(
-            sum(a.awarded_score or 0.0 for a in indicator_arizalar if a.status == expected_status),
-            indicator_max,
-        )
-        # remaining_capacity also excludes score already allocated to a pending head-approval
-        # ariza, so the employee can't over-submit while a review is still in flight.
-        allocated_total = min(
-            sum(
-                a.awarded_score or 0.0
-                for a in indicator_arizalar
-                if a.status in (ArizaStatus.scored, ArizaStatus.pending_head_approval, ArizaStatus.approved)
-            ),
-            indicator_max,
-        )
-        rows.append(
-            MyKpiIndicatorRow(
-                kpi_indicator_id=indicator.id,
-                indicator_name=indicator.name,
-                category_id=category.id,
-                category_name=category.name,
-                category_max_score=category_max,
-                max_score=indicator_max,
-                awarded_total=round(awarded_total, 2),
-                remaining_capacity=round(max(indicator_max - allocated_total, 0.0), 2),
-                submissions=[
-                    MyKpiSubmissionRow(
-                        ariza_id=a.id,
-                        status=a.status.value,
-                        awarded_score=a.awarded_score,
-                        employee_comment=a.employee_comment,
-                        reviewer_comment=a.reviewer_comment,
-                        submitted_at=a.submitted_at,
-                    )
-                    for a in indicator_arizalar
-                ],
-            )
-        )
-    return rows
+    target = current_user if user_id in (None, current_user.id) else db.get(User, user_id)
+    if target is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=t("user_not_found", locale))
+    if target.id != current_user.id and current_user.role not in MONITOR_ROLES and not can_manage_employee(current_user, target):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=t("not_enough_permissions", locale))
+    return build_my_kpi(db, target, period or current_academic_year())

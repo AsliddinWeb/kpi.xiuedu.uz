@@ -1,50 +1,26 @@
-import { IconTrophyOff } from "@tabler/icons-react";
-import { getLocale, getTranslations } from "next-intl/server";
-import { redirect } from "next/navigation";
+import { IconTrophyOff } from "@/components/icons";
+import { getTranslations } from "next-intl/server";
 import LeaderboardTable from "@/components/leaderboard/LeaderboardTable";
+import LiveRefresh from "@/components/live/LiveRefresh";
+import { Card, EmptyState, PageHeader } from "@/components/ui/kit";
 import { getMe } from "@/lib/auth";
 import { getLeaderboard } from "@/lib/dashboard";
-import { getKpiTemplates } from "@/lib/kpiTemplates";
+import { apiGet } from "@/lib/server";
+import type { TemplateSummary } from "@/lib/types";
 
-export default async function LeaderboardPage() {
-  const locale = await getLocale();
-  const user = await getMe(locale);
-  if (!user) redirect("/login");
-
-  const templates = await getKpiTemplates(locale);
-  const t = await getTranslations("leaderboard");
-
-  if (templates.length === 0) {
-    return (
-      <div>
-        <h1 className="mb-6 text-xl font-semibold text-text-1">{t("heading")}</h1>
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border bg-surface px-6 py-16 text-center">
-          <IconTrophyOff size={32} stroke={1.5} className="text-text-3" />
-          <p className="text-sm font-semibold text-text-1">{t("noTemplates")}</p>
-        </div>
-      </div>
-    );
-  }
-
-  const defaultTemplate =
-    templates.find((tpl) => tpl.id === user.kpi_template_id && tpl.is_active) ??
-    templates.find((tpl) => tpl.id === user.kpi_template_id) ??
-    templates.find((tpl) => tpl.is_active) ??
-    templates[0];
-
-  const defaultPeriod = defaultTemplate.academic_year;
-  const initialRows = await getLeaderboard(locale, defaultTemplate.id, defaultPeriod);
-
+export default async function LeaderboardPage({ searchParams }: { searchParams: Promise<{ template?: string }> }) {
+  const [me, list, { template }, t] = await Promise.all([getMe(), apiGet<TemplateSummary[]>("/kpi-templates"), searchParams, getTranslations("leaderboard")]);
+  const templates = (list ?? []).filter((x) => x.track);
+  const selected = templates.find((x) => String(x.id) === template) ?? templates.find((x) => x.id === me?.kpi_template_id) ?? templates.find((x) => x.is_active);
   return (
     <div>
-      <h1 className="mb-6 text-xl font-semibold text-text-1">{t("heading")}</h1>
-      <LeaderboardTable
-        templates={templates}
-        initialTemplateId={defaultTemplate.id}
-        initialPeriod={defaultPeriod}
-        initialRows={initialRows}
-        currentUserId={user.id}
-      />
+      <LiveRefresh />
+      <PageHeader title={t("heading")} hint={t("hint")} />
+      {selected ? (
+        <LeaderboardTable templates={templates} selected={selected} rows={await getLeaderboard(selected.id, selected.academic_year)} currentUserId={me?.id ?? 0} />
+      ) : (
+        <Card><EmptyState icon={IconTrophyOff} title={t("noTemplates")} /></Card>
+      )}
     </div>
   );
 }

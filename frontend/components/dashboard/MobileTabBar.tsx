@@ -1,114 +1,83 @@
 "use client";
 
-import { IconDots } from "@tabler/icons-react";
+import { IconDots, type Icon } from "@/components/icons";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
-import { isNavItemActive, visibleNavItems } from "./nav-items";
+import { useEffect, useState } from "react";
+import { useBadges } from "@/components/live/LiveProvider";
+import { isNavItemActive, visibleNavItems, type Viewer } from "./nav-items";
 
 const MAIN_COUNT = 4;
 
-export default function MobileTabBar({ role, navBadges }: { role: string; navBadges: Record<string, number> }) {
+function NavIcon({ icon: IconCmp, count, dot }: { icon: Icon; count?: number; dot?: boolean }) {
+  return (
+    <span className="relative">
+      <IconCmp size={24} />
+      {!!count && <span className="absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-sidebar-accent px-1 text-[10px] font-bold leading-none text-[#2b1c05]">{count > 99 ? "99+" : count}</span>}
+      {dot && <span className="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-sidebar-accent" />}
+    </span>
+  );
+}
+
+/** Telefondagi menyu: pastda suzib turadigan to'q panel, qolgan bo'limlar uning ustida ochiladi. */
+export default function MobileTabBar({ viewer }: { viewer: Viewer }) {
   const t = useTranslations("nav");
+  const short = useTranslations("navShort");
   const tc = useTranslations("topbar");
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = useState(false);
+  const { badges } = useBadges();
 
-  const items = visibleNavItems(role);
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setMoreOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [moreOpen]);
+
+  // Yuqorida qo'ng'iroqcha turibdi: bildirishnomalar pastki asosiy to'rttalikdan joy olmaydi.
+  const all = visibleNavItems(viewer);
+  const items = [...all.filter((i) => i.key !== "notifications"), ...all.filter((i) => i.key === "notifications")];
   const showMore = items.length > MAIN_COUNT + 1;
   const mainItems = showMore ? items.slice(0, MAIN_COUNT) : items;
   const overflowItems = showMore ? items.slice(MAIN_COUNT) : [];
+  const moreActive = moreOpen || overflowItems.some((item) => isNavItemActive(pathname, item.href));
+  const tab = (active: boolean) =>
+    `group flex min-w-0 flex-1 flex-col items-center gap-1 rounded-[18px] py-2 text-[11px] font-semibold outline-none transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-sidebar-accent ${active ? "bg-white/10 text-sidebar-accent" : "text-white/70"}`;
 
   return (
-    <>
-      {moreOpen && (
-        <button
-          type="button"
-          aria-label="Close"
-          onClick={() => setMoreOpen(false)}
-          className="fixed inset-0 z-30 bg-black/30 lg:hidden"
-        />
-      )}
+    <div className="no-print lg:hidden">
+      {moreOpen && <button type="button" aria-label={tc("more")} onClick={() => setMoreOpen(false)} className="fixed inset-0 z-30 bg-black/40" />}
 
-      {moreOpen && (
-        <div className="fixed inset-x-0 bottom-16 z-40 rounded-t-2xl border-t border-border bg-surface p-3 shadow-lg lg:hidden">
-          <div className="grid grid-cols-3 gap-2">
-            {overflowItems.map(({ key, href, icon: Icon }) => {
-              const badge = navBadges[key];
-              return (
-                <Link
-                  key={key}
-                  href={href}
-                  onClick={() => setMoreOpen(false)}
-                  className={[
-                    "flex flex-col items-center gap-1.5 rounded-lg px-2 py-3 text-xs font-medium",
-                    isNavItemActive(pathname, href)
-                      ? "bg-accent-soft text-accent"
-                      : "text-text-2 hover:bg-surface-alt hover:text-text-1",
-                  ].join(" ")}
-                >
-                  <span className="relative">
-                    <Icon size={20} stroke={2} />
-                    {!!badge && (
-                      <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-danger px-1 text-[9px] font-bold leading-none text-white">
-                        {badge > 99 ? "99+" : badge}
-                      </span>
-                    )}
-                  </span>
+      <nav className="ink-panel dark fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 rounded-xl p-1.5 shadow-lift" style={{ position: "fixed" }}>
+        <div className="reveal" data-open={moreOpen}>
+          <div>
+            <div className="grid grid-cols-3 gap-1 pb-2 pt-1">
+              {overflowItems.map(({ key, href, icon, badge }) => (
+                <Link key={key} href={href} tabIndex={moreOpen ? undefined : -1} onClick={() => setMoreOpen(false)} className={`${tab(isNavItemActive(pathname, href))} px-1.5 !py-3`}>
+                  <NavIcon icon={icon} count={badge && badges[badge]} />
                   <span className="text-center leading-tight">{t(key)}</span>
                 </Link>
-              );
-            })}
+              ))}
+            </div>
           </div>
         </div>
-      )}
-
-      <nav className="fixed inset-x-0 bottom-0 z-20 flex items-stretch border-t-2 border-t-accent/70 bg-surface pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_-8px_rgba(0,0,0,0.15)] lg:hidden">
-        {mainItems.map(({ key, href, icon: Icon }) => {
-          const active = isNavItemActive(pathname, href);
-          const badge = navBadges[key];
-          return (
-            <Link
-              key={key}
-              href={href}
-              onClick={() => setMoreOpen(false)}
-              className={[
-                "flex flex-1 flex-col items-center gap-1 py-2 text-[11px] font-medium",
-                active ? "text-accent" : "text-text-2",
-              ].join(" ")}
-            >
-              <span className="relative">
-                <Icon size={20} stroke={2} />
-                {!!badge && (
-                  <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-danger px-1 text-[9px] font-bold leading-none text-white">
-                    {badge > 99 ? "99+" : badge}
-                  </span>
-                )}
-              </span>
-              <span>{t(key)}</span>
+        <div className="flex items-stretch gap-0.5">
+          {mainItems.map(({ key, href, icon, badge }) => (
+            <Link key={key} href={href} onClick={() => setMoreOpen(false)} className={tab(isNavItemActive(pathname, href))}>
+              <NavIcon icon={icon} count={badge && badges[badge]} />
+              <span className="max-w-full truncate px-1">{short.has(key) ? short(key) : t(key)}</span>
             </Link>
-          );
-        })}
-        {showMore && (
-          <button
-            type="button"
-            onClick={() => setMoreOpen((v) => !v)}
-            className={[
-              "flex flex-1 flex-col items-center gap-1 py-2 text-[11px] font-medium",
-              moreOpen || overflowItems.some((item) => isNavItemActive(pathname, item.href)) ? "text-accent" : "text-text-2",
-            ].join(" ")}
-          >
-            <span className="relative">
-              <IconDots size={20} stroke={2} />
-              {overflowItems.some((item) => navBadges[item.key]) && (
-                <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-danger" />
-              )}
-            </span>
-            <span>{tc("more")}</span>
-          </button>
-        )}
+          ))}
+          {showMore && (
+            <button type="button" aria-expanded={moreOpen} onClick={() => setMoreOpen((v) => !v)} className={tab(moreActive)}>
+              <NavIcon icon={IconDots} dot={!moreOpen && overflowItems.some((item) => item.badge && badges[item.badge] > 0)} />
+              <span>{tc("more")}</span>
+            </button>
+          )}
+        </div>
       </nav>
-    </>
+    </div>
   );
 }

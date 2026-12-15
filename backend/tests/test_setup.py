@@ -1,7 +1,7 @@
 import io
 
 from app.api.v1 import setup as setup_api
-from tests.conftest import TEST_PASSWORD
+from tests.conftest import STRONG_PASSWORD, TEST_PASSWORD
 
 
 def _login(client, email):
@@ -51,7 +51,7 @@ def test_complete_creates_company_departments_and_admin(client, seed_users):
                 {"name": "IT", "positions": [{"title": "Dev"}, {"title": "QA"}]},
                 {"name": "HR", "positions": []},
             ],
-            "admin": {"email": "newadmin@test.com", "password": "somepassword", "full_name": "New Admin"},
+            "admin": {"email": "newadmin@test.com", "password": STRONG_PASSWORD, "full_name": "New Admin"},
         },
     )
     assert resp.status_code == 200
@@ -64,7 +64,7 @@ def test_complete_creates_company_departments_and_admin(client, seed_users):
     assert status_resp.json() == {"setup_completed": True}
 
     login_resp = client.post(
-        "/api/v1/auth/login", json={"email": "newadmin@test.com", "password": "somepassword"}
+        "/api/v1/auth/login", json={"email": "newadmin@test.com", "password": STRONG_PASSWORD}
     )
     assert login_resp.status_code == 200
     me = client.get("/api/v1/auth/me")
@@ -244,7 +244,7 @@ def test_logo_upload_rejects_oversized_file(client, seed_users, monkeypatch):
         "/api/v1/setup/company/logo",
         files={"file": ("logo.png", io.BytesIO(b"way more than ten bytes"), "image/png")},
     )
-    assert resp.status_code == 400
+    assert resp.status_code == 413
 
 
 def test_logo_upload_then_public_fetch_and_remove(client, seed_users, tmp_path, monkeypatch):

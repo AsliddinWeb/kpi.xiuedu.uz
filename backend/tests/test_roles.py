@@ -2,7 +2,7 @@ import pytest
 
 from app.core.security import hash_password
 from app.models.user import User, UserRole
-from tests.conftest import TEST_PASSWORD
+from tests.conftest import STRONG_PASSWORD, TEST_PASSWORD
 
 RECTOR_ROLES = [
     UserRole.rector,
@@ -55,23 +55,12 @@ def test_rector_roles_cannot_write_config_endpoints(client, seed_rector_roles, s
     assert (
         client.post(
             "/api/v1/users",
-            json={"email": "x@test.com", "password": "somepassword", "full_name": "X", "role": "employee"},
+            json={"email": "x@test.com", "password": STRONG_PASSWORD, "full_name": "X", "role": "employee"},
         ).status_code
         == 403
     )
-    assert (
-        client.post(
-            "/api/v1/kpi-templates",
-            json={
-                "name": "T",
-                "annex_code": "9",
-                "academic_year": "2026-2027",
-                "period_type": "monthly",
-                "categories": [],
-            },
-        ).status_code
-        == 403
-    )
+    assert client.patch("/api/v1/kpi-templates/1", json={"name": "T"}).status_code == 403
+    assert client.put("/api/v1/responsibles/science", json={"user_ids": []}).status_code == 403
     assert client.patch("/api/v1/setup/company", json={"name": "New Name"}).status_code == 403
 
 
@@ -95,7 +84,7 @@ def test_super_admin_can_create_rector_account(client, seed_users):
         "/api/v1/users",
         json={
             "email": "new-rector@test.com",
-            "password": "somepassword",
+            "password": STRONG_PASSWORD,
             "full_name": "New Rector",
             "role": "rector",
         },
@@ -110,7 +99,7 @@ def test_admin_cannot_create_privileged_role_account(client, seed_users):
         "/api/v1/users",
         json={
             "email": "sneaky-admin@test.com",
-            "password": "somepassword",
+            "password": STRONG_PASSWORD,
             "full_name": "Sneaky",
             "role": "admin",
         },
@@ -123,7 +112,7 @@ def test_admin_cannot_create_any_privileged_role(client, seed_users, role):
     _login(client, "admin@test.com")
     resp = client.post(
         "/api/v1/users",
-        json={"email": f"try-{role}@test.com", "password": "somepassword", "full_name": "Try", "role": role},
+        json={"email": f"try-{role}@test.com", "password": STRONG_PASSWORD, "full_name": "Try", "role": role},
     )
     assert resp.status_code == 403
 

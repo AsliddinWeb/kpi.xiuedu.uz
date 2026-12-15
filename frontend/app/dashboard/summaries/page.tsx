@@ -1,25 +1,23 @@
-import { getLocale, getTranslations } from "next-intl/server";
+import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
+import { isOversight } from "@/components/dashboard/nav-items";
 import SummariesWorkspace from "@/components/summaries/SummariesWorkspace";
-import { REPORTS_VIEWERS } from "@/components/dashboard/nav-items";
+import { PageHeader } from "@/components/ui/kit";
 import { getMe } from "@/lib/auth";
-import { getKpiTemplates } from "@/lib/kpiTemplates";
+import { currentAcademicYear } from "@/lib/format";
+import { apiGet } from "@/lib/server";
 import { getSummaries } from "@/lib/summaries";
+import type { TemplateSummary } from "@/lib/types";
 
 export default async function SummariesPage() {
-  const locale = await getLocale();
-  const user = await getMe(locale);
-  if (!user) redirect("/login");
-  if (!REPORTS_VIEWERS(user.role)) redirect("/dashboard");
-
-  const [summaries, templates] = await Promise.all([getSummaries(locale), getKpiTemplates(locale)]);
-  const academicYears = Array.from(new Set(templates.map((tpl) => tpl.academic_year))).sort().reverse();
-  const t = await getTranslations("summaries");
-
+  const [me, t] = await Promise.all([getMe(), getTranslations("summaries")]);
+  if (!me || !isOversight({ role: me.role, caps: me.capabilities })) redirect("/dashboard");
+  const [summaries, templates] = await Promise.all([getSummaries(), apiGet<TemplateSummary[]>("/kpi-templates")]);
+  const years = [...new Set([currentAcademicYear(), ...(templates ?? []).map((x) => x.academic_year)])].filter((y) => /^\d{4}-\d{4}$/.test(y)).sort().reverse();
   return (
     <div>
-      <h1 className="mb-6 text-xl font-semibold text-text-1">{t("heading")}</h1>
-      <SummariesWorkspace initialSummaries={summaries} academicYears={academicYears} />
+      <PageHeader title={t("heading")} hint={t("hint")} />
+      <SummariesWorkspace initial={summaries} years={years} />
     </div>
   );
 }

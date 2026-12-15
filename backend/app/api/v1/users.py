@@ -3,19 +3,21 @@ import secrets
 from datetime import datetime, timezone
 
 import openpyxl
+from openpyxl.styles import Font
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import OVERSIGHT_ROLES, get_current_user, require_role
+from app.api.deps import MONITOR_ROLES, get_current_user, require_role
 from app.core.i18n import get_locale, t
-from app.core.security import hash_password, verify_password
+from app.core.rate_limit import limiter, user_or_ip
+from app.core.security import hash_password, password_problem, verify_password
 from app.db.session import get_db
+from app.models.category_responsible import CategoryResponsible
 from app.models.department import Department
 from app.models.position import Position
 from app.models.user import AcademicDegree, User, UserRole
-from app.models.kpi_template import KpiTemplate
 from app.schemas.auth import PasswordChange, UserOut, UserPreferencesUpdate
 from app.schemas.employee import (
     PRIVILEGED_ROLES,
@@ -23,14 +25,34 @@ from app.schemas.employee import (
     EmployeeUpdate,
     ImportRowResult,
     ImportSummary,
+    PasswordResetOut,
     RestrictRequest,
 )
-from app.services import hemis_rest
+from app.services import duties, hemis_rest, sessions
 from app.services.audit import log_action
+from app.services.notifications import settle
+from app.services.teacher import assign_template
 
 router = APIRouter(prefix="/users", tags=["users"])
 
 IMPORT_REQUIRED_COLUMNS = {"email", "full_name", "role"}
+# Namuna fayli o'zbekcha; eski inglizcha sarlavhali fayllar ham qabul qilinadi.
+IMPORT_HEADERS = {
+    "email": "Elektron pochta", "full_name": "F.I.Sh.", "role": "Rol", "department": "Bo'linma",
+    "position": "Lavozim", "manager_email": "Rahbar pochtasi",
+}
+IMPORT_ROLES = {"xodim": "employee", "rahbar": "manager"}
+MAX_IMPORT_SIZE = 5 * 1024 * 1024
+
+
+def _check_password(password: str, locale: str, *identity: str | None) -> None:
+    problem = password_problem(password, *identity)
+    if problem:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=t(problem, locale))
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
 
 
 def _department_and_descendant_ids(db: Session, department_id: int) -> list[int]:
@@ -58,7 +80,7 @@ def list_users(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[UserOut]:
-    if current_user.role in OVERSIGHT_ROLES:
+    if current_user.role in MONITOR_ROLES:
         query = select(User)
         if faculty_id is not None:
             department_ids = _department_and_descendant_ids(db, faculty_id)
@@ -80,20 +102,17 @@ def update_me(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> UserOut:
-    if payload.full_name is not None:
-        current_user.full_name = payload.full_name
     if payload.theme_preference is not None:
         current_user.theme_preference = payload.theme_preference
     if payload.sidebar_collapsed is not None:
         current_user.sidebar_collapsed = payload.sidebar_collapsed
-    if payload.full_name is not None:
-        log_action(db, current_user.id, "update", "user", current_user.id)
     db.commit()
     db.refresh(current_user)
     return UserOut.model_validate(current_user)
 
 
 @router.patch("/me/password", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit("10/minute", key_func=user_or_ip)
 def change_own_password(
     payload: PasswordChange,
     request: Request,
@@ -104,9 +123,25 @@ def change_own_password(
     if not verify_password(payload.current_password, current_user.password_hash):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=t("incorrect_current_password", locale))
 
+    _check_password(payload.new_password, locale, current_user.email, current_user.full_name)
+    if verify_password(payload.new_password, current_user.password_hash):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=t("password_same_as_old", locale))
+
     current_user.password_hash = hash_password(payload.new_password)
-    log_action(db, current_user.id, "update", "user", current_user.id)
+    current_user.password_changed_at = _now()
+    current_user.must_change_password = False
+    sessions.revoke_all(db, current_user.id, except_id=request.state.session_id)
+    log_action(db, current_user.id, "change_password", "user", current_user.id)
     db.commit()
+
+
+@router.post("/me/hemis-sync", response_model=UserOut)
+@limiter.limit("5/minute", key_func=user_or_ip)
+def sync_me_from_hemis(
+    request: Request, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> UserOut:
+    """O'qituvchi o'z ma'lumotini HEMIS'dan hozir yangilaydi (kirishda bu avtomatik bajariladi)."""
+    return _hemis_sync(db, current_user, current_user, get_locale(request))
 
 
 def _validate_assignment(
@@ -115,7 +150,6 @@ def _validate_assignment(
     department_id: int | None,
     position_id: int | None,
     manager_id: int | None,
-    kpi_template_id: int | None = None,
 ) -> None:
     if department_id is not None and db.get(Department, department_id) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=t("department_not_found", locale))
@@ -132,8 +166,26 @@ def _validate_assignment(
     if manager_id is not None and db.get(User, manager_id) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=t("manager_not_found", locale))
 
-    if kpi_template_id is not None and db.get(KpiTemplate, kpi_template_id) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=t("kpi_template_not_found", locale))
+
+def _check_hemis_number(db: Session, number: str | None, locale: str, user_id: int | None = None) -> None:
+    if number and db.scalar(select(User.id).where(User.hemis_employee_id_number == number, User.id != (user_id or 0))):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=t("hemis_number_taken", locale))
+
+
+def _hemis_sync(db: Session, user: User, actor: User, locale: str) -> UserOut:
+    if not user.hemis_employee_id_number:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=t("hemis_sync_no_identifier", locale))
+    try:
+        hemis_rest.sync_user(db, user, actor_id=actor.id)
+    except hemis_rest.HemisRestError as exc:
+        db.rollback()
+        user = db.get(User, user.id)
+        user.hemis_sync_error = str(exc)[:300]
+        db.commit()
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+    db.commit()
+    db.refresh(user)
+    return UserOut.model_validate(user)
 
 
 @router.post("", response_model=UserOut, status_code=status.HTTP_201_CREATED)
@@ -148,26 +200,33 @@ def create_employee(
     if payload.role in PRIVILEGED_ROLES and current_user.role != UserRole.super_admin:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=t("not_enough_permissions", locale))
 
-    if db.scalar(select(User).where(User.email == payload.email)) is not None:
+    email = payload.email.lower()
+    if db.scalar(select(User).where(User.email == email)) is not None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=t("email_already_exists", locale))
 
-    _validate_assignment(db, locale, payload.department_id, payload.position_id, payload.manager_id, payload.kpi_template_id)
+    _validate_assignment(db, locale, payload.department_id, payload.position_id, payload.manager_id)
+    _check_password(payload.password, locale, email, payload.full_name)
+    _check_hemis_number(db, payload.hemis_employee_id_number, locale)
 
     user = User(
-        email=payload.email,
+        email=email,
+        must_change_password=True,
         password_hash=hash_password(payload.password),
         full_name=payload.full_name,
         role=UserRole(payload.role),
+        role_locked=payload.role != "employee",
         department_id=payload.department_id,
         position_id=payload.position_id,
         manager_id=payload.manager_id,
-        kpi_template_id=payload.kpi_template_id,
+        is_teacher=bool(payload.is_teacher),
+        hemis_employee_id_number=payload.hemis_employee_id_number,
         academic_degree=AcademicDegree(payload.academic_degree),
         bonus_fund_override=payload.bonus_fund_override,
     )
     db.add(user)
     db.flush()
-    log_action(db, current_user.id, "create", "user", user.id)
+    assign_template(db, user)
+    log_action(db, current_user.id, "create", "user", user.id, details={"role": payload.role})
     db.commit()
     db.refresh(user)
     return UserOut.model_validate(user)
@@ -180,8 +239,11 @@ def download_import_template(
     workbook = openpyxl.Workbook()
     sheet = workbook.active
     sheet.title = "Xodimlar"
-    sheet.append(["email", "full_name", "role", "department", "position", "manager_email"])
-    sheet.append(["aziza@example.com", "Aziza Karimova", "employee", "IT bo'limi", "Dasturchi", "manager@example.com"])
+    sheet.append(list(IMPORT_HEADERS.values()))
+    sheet.append(["aziza@example.com", "Aziza Karimova", "Xodim", "Matematika kafedrasi", "Dotsent", "mudir@example.com"])
+    for column in "ABCDEF":
+        sheet[f"{column}1"].font = Font(bold=True)
+        sheet.column_dimensions[column].width = 26
 
     buffer = io.BytesIO()
     workbook.save(buffer)
@@ -202,7 +264,9 @@ async def import_employees(
 ) -> ImportSummary:
     locale = get_locale(request)
 
-    raw = await file.read()
+    raw = await file.read(MAX_IMPORT_SIZE + 1)
+    if len(raw) > MAX_IMPORT_SIZE:
+        raise HTTPException(status_code=413, detail=t("file_too_large", locale))
     try:
         workbook = openpyxl.load_workbook(io.BytesIO(raw), data_only=True, read_only=True)
         sheet = workbook.active
@@ -211,8 +275,10 @@ async def import_employees(
     except Exception:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=t("excel_unreadable", locale))
 
+    plain = str.maketrans("\u2018\u2019\u02bb\u02bc`", "'''''")
+    known = {title.lower(): key for key, title in IMPORT_HEADERS.items()}
     header_index = {
-        str(name).strip().lower(): idx for idx, name in enumerate(header_row) if name is not None
+        known.get(str(name).translate(plain).strip().lower(), str(name).strip().lower()): idx for idx, name in enumerate(header_row) if name is not None
     }
     if not IMPORT_REQUIRED_COLUMNS.issubset(header_index.keys()):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=t("excel_missing_columns", locale))
@@ -245,11 +311,12 @@ async def import_employees(
         email = (row.get("email") or "").strip().lower()
         full_name = (row.get("full_name") or "").strip()
         role_raw = (row.get("role") or "").strip().lower()
+        role_raw = IMPORT_ROLES.get(role_raw, role_raw)
         department_name = (row.get("department") or "").strip()
         position_title = (row.get("position") or "").strip()
         manager_email = (row.get("manager_email") or "").strip().lower()
 
-        if not email or not full_name:
+        if "@" not in email or not full_name or max(len(email), len(full_name)) > 255:
             results.append(ImportRowResult(row=index, email=email, status="error", error=t("row_missing_required_fields", locale)))
             continue
 
@@ -293,18 +360,21 @@ async def import_employees(
                 continue
             manager_id = manager.id
 
-        temporary_password = secrets.token_urlsafe(9)
+        temporary_password = _temporary_password()
         user = User(
             email=email,
             password_hash=hash_password(temporary_password),
+            must_change_password=True,
             full_name=full_name,
             role=UserRole(role_raw),
+            role_locked=role_raw != "employee",
             department_id=department_id,
             position_id=position_id,
             manager_id=manager_id,
         )
         db.add(user)
         db.flush()
+        assign_template(db, user)
         log_action(db, current_user.id, "create", "user", user.id)
 
         created_count += 1
@@ -335,21 +405,24 @@ def update_employee(
     if (target_is_privileged or new_role_is_privileged) and current_user.role != UserRole.super_admin:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=t("not_enough_permissions", locale))
 
-    _validate_assignment(db, locale, payload.department_id, payload.position_id, payload.manager_id, payload.kpi_template_id)
+    _validate_assignment(db, locale, payload.department_id, payload.position_id, payload.manager_id)
+    if payload.manager_id == user.id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=t("manager_self", locale))
 
+    before = {"role": user.role.value, "is_active": user.is_active, "kpi_track": user.kpi_track}
     fields_set = payload.model_fields_set
     if payload.full_name is not None:
         user.full_name = payload.full_name
     if payload.role is not None:
-        user.role = UserRole(payload.role)
+        user.role_locked = payload.role != "auto"
+        if user.role_locked:
+            user.role = UserRole(payload.role)
     if "department_id" in fields_set:
         user.department_id = payload.department_id
     if "position_id" in fields_set:
         user.position_id = payload.position_id
     if "manager_id" in fields_set:
         user.manager_id = payload.manager_id
-    if "kpi_template_id" in fields_set:
-        user.kpi_template_id = payload.kpi_template_id
     if payload.academic_degree is not None:
         user.academic_degree = AcademicDegree(payload.academic_degree)
     if payload.is_active is not None:
@@ -357,10 +430,89 @@ def update_employee(
     if "bonus_fund_override" in fields_set:
         user.bonus_fund_override = payload.bonus_fund_override
 
-    log_action(db, current_user.id, "update", "user", user.id)
+    relinked = "hemis_employee_id_number" in fields_set and payload.hemis_employee_id_number != user.hemis_employee_id_number
+    if relinked:
+        _check_hemis_number(db, payload.hemis_employee_id_number, locale, user.id)
+        # Boshqa odamga bog'lanadi: eski HEMIS hisobi endi bu yerga kira olmaydi.
+        user.hemis_employee_id_number = payload.hemis_employee_id_number
+        user.hemis_uuid = user.hemis_positions = None
+    if payload.is_teacher is not None and not user.hemis_positions:
+        user.is_teacher = payload.is_teacher
+    if payload.kpi_track is not None:
+        user.track_locked = payload.kpi_track != "auto"
+        if user.track_locked:
+            user.kpi_track = payload.kpi_track
+            user.is_teacher = True
+    db.flush()
+    assign_template(db, user)
+    duties.sync_duties(db, user)
+    if user.role not in duties.RESPONSIBLE_ROLES:
+        # Ball qo'yuvchi yoki tasdiqlovchi xulosa bera olmaydi: eski biriktiruvi ham bekor bo'ladi.
+        db.execute(delete(CategoryResponsible).where(CategoryResponsible.user_id == user.id))
+    after = {"role": user.role.value, "is_active": user.is_active, "kpi_track": user.kpi_track}
+    if payload.role is not None or not user.is_active:
+        settle(db, ["role_needed"], f"/dashboard/employees/{user.id}")
+    if before["role"] != after["role"] or not user.is_active or relinked:
+        # Huquqi o'zgargan odam yangi huquq bilan qaytadan kiradi.
+        sessions.revoke_all(db, user.id)
+    log_action(db, current_user.id, "update", "user", user.id, details={"before": before, "after": after})
     db.commit()
     db.refresh(user)
     return UserOut.model_validate(user)
+
+
+def _temporary_password() -> str:
+    # Parol siyosatidagi barcha belgi turlari bo'lishi kafolatlanadi.
+    return f"{secrets.token_urlsafe(12)}-Kp7"
+
+
+def _manageable_target(db: Session, user_id: int, current_user: User, locale: str) -> User:
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=t("user_not_found", locale))
+    privileged = user.role.value in PRIVILEGED_ROLES or user.role == UserRole.super_admin
+    if user.id == current_user.id or (privileged and current_user.role != UserRole.super_admin):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=t("not_enough_permissions", locale))
+    return user
+
+
+@router.post("/{user_id}/reset-password", response_model=PasswordResetOut)
+def reset_password(
+    user_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("super_admin", "admin")),
+) -> PasswordResetOut:
+    """Vaqtinchalik parol: foydalanuvchi birinchi kirishda almashtirishga majbur."""
+    user = _manageable_target(db, user_id, current_user, get_locale(request))
+    if user.auth_provider == "hemis":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=t("hemis_account_no_password", get_locale(request)))
+    password = _temporary_password()
+    user.password_hash = hash_password(password)
+    user.password_changed_at = _now()
+    user.must_change_password = True
+    user.failed_login_count = 0
+    user.locked_until = None
+    sessions.revoke_all(db, user.id)
+    log_action(db, current_user.id, "reset_password", "user", user.id)
+    db.commit()
+    return PasswordResetOut(temporary_password=password)
+
+
+@router.post("/{user_id}/reset-totp", status_code=status.HTTP_204_NO_CONTENT)
+def reset_totp(
+    user_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("super_admin")),
+) -> None:
+    """Telefonini yo'qotgan foydalanuvchining 2FA'sini o'chirish (faqat bosh administrator)."""
+    user = _manageable_target(db, user_id, current_user, get_locale(request))
+    user.totp_enabled = False
+    user.totp_secret_enc = user.totp_last_step = None
+    sessions.revoke_all(db, user.id)
+    log_action(db, current_user.id, "reset_totp", "user", user.id)
+    db.commit()
 
 
 @router.get("/removed", response_model=list[UserOut])
@@ -384,7 +536,7 @@ def get_employee(
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=t("user_not_found", locale))
     is_self = current_user.id == user.id
-    is_admin = current_user.role in OVERSIGHT_ROLES
+    is_admin = current_user.role in MONITOR_ROLES
     is_own_report = current_user.role == UserRole.manager and user.manager_id == current_user.id
     if not (is_self or is_admin or is_own_report):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=t("not_enough_permissions", locale))
@@ -407,23 +559,7 @@ def sync_employee_from_hemis(
     user = db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=t("user_not_found", locale))
-    if not user.hemis_employee_id_number:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=t("hemis_sync_no_identifier", locale))
-
-    try:
-        meta = hemis_rest.fetch_employee_by_id_number(user.hemis_employee_id_number)
-    except hemis_rest.HemisRestError as exc:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
-    if meta is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=t("hemis_sync_not_found", locale))
-
-    hemis_rest.apply_employee_meta(user, meta)
-    user.hemis_rest_synced_at = datetime.now(timezone.utc)
-
-    log_action(db, current_user.id, "hemis_sync", "user", user.id)
-    db.commit()
-    db.refresh(user)
-    return UserOut.model_validate(user)
+    return _hemis_sync(db, user, current_user, locale)
 
 
 @router.patch("/{user_id}/restrict", response_model=UserOut)
@@ -435,9 +571,7 @@ def set_restriction(
     current_user: User = Depends(require_role("super_admin", "admin")),
 ) -> UserOut:
     locale = get_locale(request)
-    user = db.get(User, user_id)
-    if user is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=t("user_not_found", locale))
+    user = _manageable_target(db, user_id, current_user, locale)
 
     user.is_restricted = payload.is_restricted
     log_action(db, current_user.id, "restrict" if payload.is_restricted else "unrestrict", "user", user.id)
@@ -454,11 +588,11 @@ def restore_user(
     current_user: User = Depends(require_role("super_admin", "admin")),
 ) -> UserOut:
     locale = get_locale(request)
-    user = db.get(User, user_id)
-    if user is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=t("user_not_found", locale))
+    user = _manageable_target(db, user_id, current_user, locale)
 
     user.is_active = True
+    user.failed_login_count = 0
+    user.locked_until = None
     log_action(db, current_user.id, "restore", "user", user.id)
     db.commit()
     db.refresh(user)

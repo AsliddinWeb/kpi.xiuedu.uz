@@ -7,13 +7,13 @@ import { resolveTheme } from "@/lib/theme";
 
 export default async function Home() {
   const locale = await getLocale();
-  const user = await getMe(locale);
+  const user = await getMe();
 
-  const theme = resolveTheme(user);
+  const theme = await resolveTheme(user);
   const [company, stats, leaderboard] = await Promise.all([
     getCompanySettings(locale),
-    getPublicStats(locale),
-    getPublicLeaderboard(locale),
+    getPublicStats(),
+    getPublicLeaderboard(),
   ]);
 
   return (

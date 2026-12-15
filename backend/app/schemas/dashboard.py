@@ -1,6 +1,8 @@
-from datetime import datetime
+from datetime import date, datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
+
+from app.schemas.ariza import ArizaOut
 
 
 class TeamMemberSummary(BaseModel):
@@ -29,12 +31,26 @@ class DepartmentComparisonRow(BaseModel):
     average_score: float | None
 
 
-class RectorSummary(BaseModel):
-    pending_head_approvals: int
+class PipelineRow(BaseModel):
+    category_code: str
+    submitted: int
+    returned: int
+    verified: int
+    scored: int
+
+
+class OverviewOut(BaseModel):
+    period: str
+    teachers_titled: int
+    teachers_untitled: int
+    average_score: float | None
+    pipeline: list[PipelineRow]
+    groups: dict[str, int]
+    pending_acts: int
     active_correction_plans: int
     active_force_majeure: int
-    total_employees: int
-    organization_average_score: float | None
+    sync_errors: int
+    unassigned_categories: list[str]
 
 
 class LeaderboardRow(BaseModel):
@@ -46,22 +62,84 @@ class LeaderboardRow(BaseModel):
     template_max_score: float
 
 
-class MyKpiSubmissionRow(BaseModel):
-    ariza_id: int
-    status: str
-    awarded_score: float | None
-    employee_comment: str | None
-    reviewer_comment: str | None
-    submitted_at: datetime
+class SubjectOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    name: str
+    code: str | None
+    semester: str | None
+    training_types: list[str]
+    groups: list[str]
+    lessons_count: int
 
 
-class MyKpiIndicatorRow(BaseModel):
-    kpi_indicator_id: int
-    indicator_name: str
-    category_id: int
-    category_name: str
-    category_max_score: float
+class TeacherProfileOut(BaseModel):
+    user_id: int
+    full_name: str
+    image_url: str | None
+    department_name: str | None
+    position_title: str | None
+    academic_degree_name: str | None
+    academic_rank_name: str | None
+    employee_number: str | None
+    track: str | None
+    track_locked: bool
+    degree_conflict: bool
+    positions: list[dict]
+    subjects: list[SubjectOut]
+    hemis_linked: bool
+    synced_at: datetime | None
+    sync_error: str | None
+
+
+class MyKpiSubItem(BaseModel):
+    id: int
+    letter: str | None
+    label: str
     max_score: float
-    awarded_total: float
-    remaining_capacity: float
-    submissions: list[MyKpiSubmissionRow]
+    per_author_cap: float | None
+    awarded: float
+    room: float
+    # 25-band bandchalari uchun: qaysi rahbar beradi va uning izohi.
+    leader_slot: str | None
+    leader_comment: str | None
+
+
+class MyKpiIndicator(BaseModel):
+    id: int
+    number: str | None
+    name: str
+    max_score: float
+    awarded: float
+    room: float
+    split_by_authors: bool
+    requires_file: bool
+    sub_items: list[MyKpiSubItem]
+    arizalar: list[ArizaOut]
+
+
+class MyKpiCategory(BaseModel):
+    id: int
+    code: str | None
+    name: str
+    max_score: float
+    awarded: float
+    is_bonus: bool
+    indicators: list[MyKpiIndicator]
+
+
+class MyKpiOut(BaseModel):
+    period: str
+    profile: TeacherProfileOut
+    template_name: str | None
+    total_score: float
+    total_max: float
+    minimal_score: float | None
+    performance_group: str | None
+    result_approved: bool
+    deadline: date | None
+    can_submit: bool
+    is_restricted: bool
+    categories: list[MyKpiCategory]
+    other_arizalar: list[ArizaOut]
+    """Joriy jadvalda mos bandi yo'q (eski shablon yoki toifa almashgan) arizalar - faqat tarix."""

@@ -11,9 +11,8 @@ class KpiCategory(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     kpi_template_id: Mapped[int] = mapped_column(ForeignKey("kpi_templates.id"), nullable=False)
+    code: Mapped[str | None] = mapped_column(String(30), nullable=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     max_score: Mapped[float] = mapped_column(Float, nullable=False)
     is_bonus_category: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    requires_kafedra_endorsement: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    requires_head_approval: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     order_index: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

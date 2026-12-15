@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import OVERSIGHT_ROLES, require_role
+from app.api.deps import MONITOR_ROLES, OVERSIGHT_ROLES, require_role
 from app.core.i18n import get_locale, t
 from app.db.session import get_db
 from app.models.department import Department
@@ -39,7 +39,7 @@ def _to_department_out(db: Session, department: Department) -> DepartmentOut:
 @router.get("", response_model=list[DepartmentOut])
 def list_departments(
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_role(*OVERSIGHT_ROLES)),
+    current_user: User = Depends(require_role(*MONITOR_ROLES, "manager")),
 ) -> list[DepartmentOut]:
     departments = db.scalars(select(Department)).all()
     positions = db.scalars(select(Position)).all()
@@ -57,7 +57,7 @@ def list_departments(
                 outs.append(out)
         return outs
 
-    return [
+    result = [
         DepartmentOut(
             id=d.id,
             name=d.name,
@@ -67,6 +67,12 @@ def list_departments(
         )
         for d in departments
     ]
+    if current_user.role not in OVERSIGHT_ROLES:
+        # Bo'lim rahbari va sifat bo'limiga nomlar yetarli, ustama fondi rahbariyat ma'lumoti.
+        for out in result:
+            for position in out.positions:
+                position.bonus_fund = None
+    return result
 
 
 @router.get("/{department_id}", response_model=DepartmentOut)
@@ -126,11 +132,16 @@ def update_department(
     if payload.department_type is not None:
         department.department_type = payload.department_type
 
-    if payload.parent_department_id is not None:
-        if payload.parent_department_id == department_id:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=t("department_invalid_parent", locale))
-        if db.get(Department, payload.parent_department_id) is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=t("department_not_found", locale))
+    if "parent_department_id" in payload.model_fields_set:
+        above, seen = payload.parent_department_id, set()
+        while above is not None and above not in seen:
+            if above == department_id:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=t("department_invalid_parent", locale))
+            seen.add(above)
+            parent = db.get(Department, above)
+            if parent is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=t("department_not_found", locale))
+            above = parent.parent_department_id
         department.parent_department_id = payload.parent_department_id
 
     log_action(db, current_user.id, "update", "department", department.id)

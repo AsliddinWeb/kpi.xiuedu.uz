@@ -1,6 +1,7 @@
 "use client";
 
-import { IconMoon, IconSun } from "@tabler/icons-react";
+import { IconMoon, IconSun } from "@/components/icons";
+import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { THEME_COOKIE, type Theme } from "@/lib/theme-config";
@@ -11,6 +12,7 @@ type Props = {
 };
 
 export default function ThemeToggle({ theme, authenticated }: Props) {
+  const t = useTranslations("topbar");
   const router = useRouter();
   const [pending, setPending] = useState(false);
 
@@ -41,10 +43,10 @@ export default function ThemeToggle({ theme, authenticated }: Props) {
       type="button"
       onClick={toggle}
       disabled={pending}
-      className="flex items-center justify-center rounded p-1.5 text-text-2 hover:bg-surface-alt hover:text-text-1 disabled:opacity-50"
-      aria-label="Toggle theme"
+      className="group flex h-10 w-10 items-center justify-center rounded-full transition-colors text-text-2 hover:bg-surface-alt hover:text-text-1 disabled:opacity-50"
+      aria-label={t(theme === "dark" ? "lightTheme" : "darkTheme")}
     >
-      {theme === "dark" ? <IconSun size={18} stroke={2} /> : <IconMoon size={18} stroke={2} />}
+      {theme === "dark" ? <IconSun key="sun" size={21} className="pop" /> : <IconMoon key="moon" size={21} className="pop" />}
     </button>
   );
 }

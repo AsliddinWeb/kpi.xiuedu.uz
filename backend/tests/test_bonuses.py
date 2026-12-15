@@ -1,6 +1,5 @@
-import io
-
-from tests.conftest import TEST_PASSWORD
+from app.models.correction_plan import CorrectionPlan, CorrectionPlanStage
+from tests.conftest import PERIOD, TEST_PASSWORD, open_window
 
 
 def _login(client, email):
@@ -8,42 +7,28 @@ def _login(client, email):
     assert resp.status_code == 200
 
 
-def _submit_and_score(client, indicator_id, awarded_score, period="2026-07", filename="cert.pdf"):
-    _login(client, "employee@test.com")
-    ariza = client.post(
-        "/api/v1/arizalar",
-        data={"kpi_indicator_id": str(indicator_id), "period": period},
-        files=[("files", (filename, io.BytesIO(b"%PDF-1.4 fake"), "application/pdf"))],
-    ).json()
-
-    _login(client, "admin@test.com")
-    client.patch(f"/api/v1/arizalar/{ariza['id']}/score", json={"awarded_score": awarded_score})
-    return ariza
-
-
-def _approved_kpi_result(client, seed_kpi_template, period="2026-07"):
-    _submit_and_score(client, seed_kpi_template["quality"].id, 30, period=period)
-    _submit_and_score(client, seed_kpi_template["tasks"].id, 50, period=period, filename="paper.pdf")
-
+def _approved_kpi_result(client, give_score, db_session):
+    open_window(db_session)
+    give_score(80)
     _login(client, "superadmin@test.com")
-    results = client.get(f"/api/v1/kpi-results?period={period}").json()
-    for result in results:
-        client.patch(f"/api/v1/kpi-results/{result['id']}/approve")
+    for result in client.get(f"/api/v1/kpi-results?period={PERIOD}").json():
+        response = client.patch(f"/api/v1/kpi-results/{result['id']}/approve", json={"comment": "Kengash qarori"})
+        assert response.status_code == 200
 
 
-def test_list_bonuses_requires_admin(client, seed_users, seed_departments, seed_kpi_template, seed_employee_with_position):
-    _approved_kpi_result(client, seed_kpi_template)
+def test_list_bonuses_requires_admin(client, seed_users, seed_departments, give_score, db_session, seed_employee_with_position):
+    _approved_kpi_result(client, give_score, db_session)
     _login(client, "manager@test.com")
-    resp = client.get("/api/v1/bonuses?period=2026-07")
+    resp = client.get(f"/api/v1/bonuses?period={PERIOD}")
     assert resp.status_code == 403
 
 
-def test_bonus_uses_position_fund(client, seed_users, seed_departments, seed_kpi_template, seed_employee_with_position):
+def test_bonus_uses_position_fund(client, seed_users, seed_departments, give_score, db_session, seed_employee_with_position):
     seed_departments["dev_position"].bonus_fund = 1_000_000
-    _approved_kpi_result(client, seed_kpi_template)
+    _approved_kpi_result(client, give_score, db_session)
 
     _login(client, "superadmin@test.com")
-    resp = client.get("/api/v1/bonuses?period=2026-07")
+    resp = client.get(f"/api/v1/bonuses?period={PERIOD}")
     assert resp.status_code == 200
     row = resp.json()[0]
     assert row["bonus_fund"] == 1_000_000
@@ -52,82 +37,77 @@ def test_bonus_uses_position_fund(client, seed_users, seed_departments, seed_kpi
 
 
 def test_bonus_employee_override_wins_over_position(
-    client, seed_users, seed_departments, seed_kpi_template, seed_employee_with_position
+    client, seed_users, seed_departments, give_score, db_session, seed_employee_with_position
 ):
     seed_departments["dev_position"].bonus_fund = 1_000_000
     seed_employee_with_position.bonus_fund_override = 500_000
-    _approved_kpi_result(client, seed_kpi_template)
+    _approved_kpi_result(client, give_score, db_session)
 
     _login(client, "superadmin@test.com")
-    resp = client.get("/api/v1/bonuses?period=2026-07")
+    resp = client.get(f"/api/v1/bonuses?period={PERIOD}")
     row = resp.json()[0]
     assert row["bonus_fund"] == 500_000
     assert row["bonus_amount"] == 400_000.0
 
 
 def test_bonus_excludes_non_approved_kpi_results(
-    client, seed_users, seed_departments, seed_kpi_template, seed_employee_with_position
+    client, seed_users, seed_departments, give_score, seed_employee_with_position
 ):
-    _submit_and_score(client, seed_kpi_template["quality"].id, 30)
-    _submit_and_score(client, seed_kpi_template["tasks"].id, 50, filename="paper.pdf")
+    give_score(80)
 
     _login(client, "superadmin@test.com")
-    resp = client.get("/api/v1/bonuses?period=2026-07")
+    resp = client.get(f"/api/v1/bonuses?period={PERIOD}")
     assert resp.json() == []
+    # Nol so'mlik ustama tasdiqlanmaydi: bu amal butun yilga bir marta qilinadi.
+    assert client.post("/api/v1/bonuses/approve", json={"period": PERIOD}).status_code == 409
 
 
-def test_bonus_status_and_approve_flow(client, seed_users, seed_departments, seed_kpi_template, seed_employee_with_position):
-    _approved_kpi_result(client, seed_kpi_template)
+def test_bonus_status_and_approve_flow(client, seed_users, seed_departments, give_score, db_session, seed_employee_with_position):
+    seed_departments["dev_position"].bonus_fund = 1_000_000
+    _approved_kpi_result(client, give_score, db_session)
 
     _login(client, "superadmin@test.com")
-    status_before = client.get("/api/v1/bonuses/status?period=2026-07").json()
+    status_before = client.get(f"/api/v1/bonuses/status?period={PERIOD}").json()
     assert status_before["approved"] is False
 
-    approve = client.post("/api/v1/bonuses/approve", json={"period": "2026-07"})
+    approve = client.post("/api/v1/bonuses/approve", json={"period": PERIOD})
     assert approve.status_code == 200
     assert approve.json()["approved"] is True
 
-    status_after = client.get("/api/v1/bonuses/status?period=2026-07").json()
+    status_after = client.get(f"/api/v1/bonuses/status?period={PERIOD}").json()
     assert status_after["approved"] is True
 
     # idempotent
-    second_approve = client.post("/api/v1/bonuses/approve", json={"period": "2026-07"})
+    second_approve = client.post("/api/v1/bonuses/approve", json={"period": PERIOD})
     assert second_approve.status_code == 200
 
 
 def test_export_blocked_until_bonus_approved(
-    client, seed_users, seed_departments, seed_kpi_template, seed_employee_with_position
+    client, seed_users, seed_departments, give_score, db_session, seed_employee_with_position
 ):
-    _approved_kpi_result(client, seed_kpi_template)
+    seed_departments["dev_position"].bonus_fund = 1_000_000
+    _approved_kpi_result(client, give_score, db_session)
 
     _login(client, "superadmin@test.com")
-    blocked = client.post("/api/v1/exports", json={"period": "2026-07"})
+    blocked = client.post("/api/v1/exports", json={"period": PERIOD})
     assert blocked.status_code == 400
 
-    client.post("/api/v1/bonuses/approve", json={"period": "2026-07"})
+    client.post("/api/v1/bonuses/approve", json={"period": PERIOD})
 
-    allowed = client.post("/api/v1/exports", json={"period": "2026-07"})
+    allowed = client.post("/api/v1/exports", json={"period": PERIOD})
     assert allowed.status_code == 201
 
 
 def test_load_reduction_correction_plan_cuts_bonus(
-    client, seed_users, seed_departments, seed_kpi_template, seed_employee_with_position
+    client, db_session, seed_users, seed_departments, give_score, seed_employee_with_position
 ):
     seed_departments["dev_position"].bonus_fund = 1_000_000
-    _approved_kpi_result(client, seed_kpi_template)
+    _approved_kpi_result(client, give_score, db_session)
+    db_session.add(CorrectionPlan(
+        user_id=seed_employee_with_position.id, period=PERIOD, stage=CorrectionPlanStage.load_reduction,
+        reason="Past natijalar", load_reduction_percent=25, started_by_id=seed_users["admin"].id,
+    ))
+    db_session.commit()
 
-    _login(client, "superadmin@test.com")
-    client.post(
-        "/api/v1/correction-plans",
-        json={
-            "user_id": seed_employee_with_position.id,
-            "period": "2026-07",
-            "stage": "load_reduction",
-            "reason": "Past natijalar",
-            "load_reduction_percent": 25,
-        },
-    )
-
-    resp = client.get("/api/v1/bonuses?period=2026-07")
-    row = resp.json()[0]
+    row = client.get(f"/api/v1/bonuses?period={PERIOD}").json()[0]
     assert row["bonus_amount"] == 600_000.0

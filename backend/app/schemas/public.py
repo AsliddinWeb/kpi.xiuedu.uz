@@ -6,6 +6,7 @@ class PublicLeaderboardRow(BaseModel):
     department_name: str | None
     total_score: float
     template_max_score: float
+    track: str | None
 
 
 class PublicStats(BaseModel):

@@ -2,7 +2,7 @@ import io
 
 import openpyxl
 
-from tests.conftest import TEST_PASSWORD
+from tests.conftest import STRONG_PASSWORD, TEST_PASSWORD
 
 
 def _login(client, email):
@@ -26,7 +26,7 @@ def test_create_employee_requires_admin(client, seed_users, seed_departments):
     _login(client, "manager@test.com")
     resp = client.post(
         "/api/v1/users",
-        json={"email": "new@test.com", "password": "somepassword", "full_name": "New", "role": "employee"},
+        json={"email": "new@test.com", "password": STRONG_PASSWORD, "full_name": "New", "role": "employee"},
     )
     assert resp.status_code == 403
 
@@ -37,7 +37,7 @@ def test_create_employee_success(client, seed_users, seed_departments):
         "/api/v1/users",
         json={
             "email": "new@test.com",
-            "password": "somepassword",
+            "password": STRONG_PASSWORD,
             "full_name": "New Employee",
             "role": "employee",
             "department_id": seed_departments["it"].id,
@@ -54,7 +54,7 @@ def test_create_employee_with_academic_degree(client, seed_users, seed_departmen
         "/api/v1/users",
         json={
             "email": "degreed@test.com",
-            "password": "somepassword",
+            "password": STRONG_PASSWORD,
             "full_name": "Degreed Employee",
             "role": "employee",
             "academic_degree": "phd",
@@ -78,7 +78,7 @@ def test_create_employee_duplicate_email(client, seed_users, seed_departments):
     _login(client, "superadmin@test.com")
     resp = client.post(
         "/api/v1/users",
-        json={"email": "employee@test.com", "password": "somepassword", "full_name": "Dup", "role": "employee"},
+        json={"email": "employee@test.com", "password": STRONG_PASSWORD, "full_name": "Dup", "role": "employee"},
     )
     assert resp.status_code == 400
 
@@ -89,7 +89,7 @@ def test_create_employee_position_department_mismatch(client, seed_users, seed_d
         "/api/v1/users",
         json={
             "email": "mismatch@test.com",
-            "password": "somepassword",
+            "password": STRONG_PASSWORD,
             "full_name": "Mismatch",
             "role": "employee",
             "department_id": seed_departments["finance"].id,
@@ -193,7 +193,11 @@ def test_download_import_template(client, seed_users):
     assert resp.headers["content-type"] == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     workbook = openpyxl.load_workbook(io.BytesIO(resp.content))
     header = [cell.value for cell in workbook.active[1]]
-    assert header == ["email", "full_name", "role", "department", "position", "manager_email"]
+    assert header == ["Elektron pochta", "F.I.Sh.", "Rol", "Bo'linma", "Lavozim", "Rahbar pochtasi"]
+    # Namuna faylning o'zbekcha sarlavha va rollari qabul qilinadi.
+    xlsx = _build_xlsx(header[:3], [["uz@test.com", "Nodira Aliyeva", "Xodim"]])
+    done = client.post("/api/v1/users/import", files={"file": ("x.xlsx", xlsx, "application/octet-stream")}).json()
+    assert done["created"] == 1
 
 
 def test_import_creates_users_and_reports_errors(client, seed_users, seed_departments):
