@@ -324,6 +324,21 @@ MESSAGES: dict[str, dict[str, str]] = {
         "ru": "Это поощрение уже отменено",
         "en": "This incentive has already been revoked",
     },
+    "report_not_found": {
+        "uz": "Hisobot topilmadi",
+        "ru": "Отчёт не найден",
+        "en": "Report not found",
+    },
+    "report_not_ready": {
+        "uz": "Hisobot hali tayyor emas",
+        "ru": "Отчёт ещё не готов",
+        "en": "Report is not ready yet",
+    },
+    "report_bad_department": {
+        "uz": "Tanlangan fakultet yoki kafedra topilmadi",
+        "ru": "Выбранный факультет или кафедра не найдены",
+        "en": "The selected faculty or department was not found",
+    },
     "export_not_found": {
         "uz": "Eksport topilmadi",
         "ru": "Экспорт не найден",

@@ -1,7 +1,8 @@
 "use client";
 
-import { IconBuilding, IconCheck, IconCoins, IconDownload, IconFileSpreadsheet, IconFileText, IconLoader2, IconSearch, IconUsers } from "@/components/icons";
+import { IconBuilding, IconCheck, IconCoins, IconDownload, IconFileSpreadsheet, IconFileText, IconFileTypePdf, IconLoader2, IconSearch, IconUsers } from "@/components/icons";
 import { useTranslations } from "next-intl";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import BarList from "@/components/ui/BarList";
@@ -87,6 +88,7 @@ export default function ReportsView({
   return (
     <div>
       <PageHeader title={t("heading")} hint={t("hint")}>
+        <Link href="/dashboard/council-report" className="inline-flex h-11 items-center gap-1.5 rounded-sm bg-surface px-4 text-sm font-semibold text-text-1 shadow-sm transition hover:bg-surface-alt hover:shadow-soft active:scale-[0.97]"><IconFileTypePdf size={18} />{t("councilButton")}</Link>
         <select aria-label={t("period")} value={period} onChange={(e) => router.push(`/dashboard/reports?period=${e.target.value}`)} className={`${inputClass} !w-auto`}>{years.map((y) => <option key={y}>{y}</option>)}</select>
       </PageHeader>
       <div className="mb-4">

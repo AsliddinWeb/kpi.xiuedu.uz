@@ -39,6 +39,7 @@ services:
       - ./backend:/app
       - exports_data:/data/exports
       - ariza_files_data:/data/ariza-files
+      - company_logo_data:/data/company-logo
     depends_on:
       postgres:
         condition: service_healthy

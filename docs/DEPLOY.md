@@ -99,6 +99,15 @@ docker compose -f docker-compose.prod.yml up -d --build
 tushiradi (`backend` xizmati o'zi allaqachon yangi image bilan ishlamoqda,
 `build backend` bosqichida qurilgan).
 
+### Kengash hisoboti (PDF, 0033-migratsiya)
+
+PDF hisobot WeasyPrint bilan yasaladi: backend image'ga Pango kutubxonalari
+qo'shilgan (`Dockerfile.prod`), shuning uchun bu yangilanishda image qayta
+quriladi — `./ops/deploy.sh` buni o'zi qiladi. Fayllar `exports_data`
+hajmidagi `/data/exports/reports/` ichida saqlanadi. QR kod
+`FRONTEND_BASE_URL/verify/<token>` manzilini ochadi, shuning uchun `.env`dagi
+`FRONTEND_BASE_URL` haqiqiy domen bo'lishi kerak.
+
 ### Nizom asosida qayta qurilgan versiyaga o'tish (0025-migratsiya, bir martalik)
 
 Bu versiyada konteynerlar `root` huquqisiz ishlaydi va baza sxemasi sezilarli

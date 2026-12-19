@@ -7,6 +7,7 @@ from app.api.v1 import (
     auth,
     bonuses,
     correction_plans,
+    council_reports,
     dashboard,
     departments,
     exports,
@@ -37,6 +38,8 @@ api_router.include_router(kpi_results.router)
 api_router.include_router(arizalar.router)
 api_router.include_router(dashboard.router)
 api_router.include_router(exports.router)
+api_router.include_router(council_reports.router)
+api_router.include_router(council_reports.public_router)
 api_router.include_router(bonuses.router)
 api_router.include_router(audit_log.router)
 api_router.include_router(correction_plans.router)

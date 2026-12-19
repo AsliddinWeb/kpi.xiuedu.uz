@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <title>{{ report.title }}</title>
+  <meta name="author" content="{{ organization }}">
+  <meta name="description" content="{{ report.number }} · {{ filters.period }}">
+  <meta name="generator" content="KPI tizimi">
+  <link rel="stylesheet" href="council.css">
+</head>
+<body>
+{% set t = data.total %}
+{% set L = labels %}
+
+{# ---------------- Muqova ---------------- #}
+<div class="cover">
+  <div class="strings" data-org="{{ organization }}" data-number="{{ report.number }}" data-created="{{ created }}"></div>
+  <div class="ring a"></div><div class="ring b"></div><div class="ring c"></div>
+  <div class="inner">
+    <div class="logos">
+      {% if logo %}<div class="chip"><img src="{{ logo }}" alt=""></div>{% endif %}
+      <div class="chip"><img src="{{ emblem }}" alt=""></div>
+      <div class="org">{{ organization }}<small>PROFESSOR-O'QITUVCHILAR FAOLIYATINI BAHOLASH (KPI) TIZIMI</small></div>
+    </div>
+
+    <div class="eyebrow">Universitet kengashi uchun hisobot</div>
+    <h1>{{ report.title }}</h1>
+    <p class="period">{{ filters.period }} o'quv yili · {{ t.count }} nafar professor-o'qituvchi</p>
+    <div class="bar"></div>
+    <div class="scope">{% for line in scope %}<span>{{ line }}</span>{% endfor %}</div>
+    {% if note %}<p class="note">{{ note }}</p>{% endif %}
+
+    <div class="cover-foot">
+      <dl class="meta">
+        <dt>Hisobot raqami</dt><dd>{{ report.number }}</dd>
+        <dt>Yaratilgan</dt><dd>{{ created }}</dd>
+        <dt>Tayyorlagan</dt><dd>{{ author }}</dd>
+      </dl>
+      <div class="qr">
+        <img src="{{ qr }}" alt="QR">
+        <p><b>Haqiqiyligini tekshiring</b>QR kodni telefon kamerasi bilan skanerlang: hisobot tizimda ro'yxatdan o'tganini ko'rsatadi.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+{# ---------------- Mundarija ---------------- #}
+<div class="toc">
+  <h2>Mundarija</h2>
+  <p class="lead">Hisobot tizimdagi ma'lumotlar asosida {{ created }} holatiga avtomatik tuzilgan.</p>
+  <ol>
+    {% for s in sections %}<li><a href="#{{ s }}">{{ L.section[s] }}</a></li>{% endfor %}
+  </ol>
+  <div class="highlights">
+    <div class="highlight"><div class="v">{{ t.avg | n(2) }}</div><div class="k">O'rtacha ball (maksimumning {{ t.avg_pct | n }}%)</div></div>
+    <div class="highlight"><div class="v">{{ t.participation | n }}%</div><div class="k">Kamida bitta hujjat yuklaganlar ({{ t.active_people }} / {{ t.count }})</div></div>
+    <div class="highlight"><div class="v">{{ t.docs }}</div><div class="k">Yuklangan hujjatlar · {{ t.files }} ta fayl</div></div>
+  </div>
+</div>
+
+{% macro head(key) -%}
+  {% set idx = sections.index(key) + 1 %}
+  <div class="head" id="{{ key }}">
+    <div><div class="idx">{{ "%02d" | format(idx) }}-bo'lim</div><h2>{{ L.section[key] }}</h2></div>
+    <p>{{ caller() }}</p>
+  </div>
+{%- endmacro %}
+
+{% macro pctbar(value) -%}
+  <div class="pct"><div class="track"><div class="fill" style="width: {{ [value, 100] | min }}%"></div></div><b>{{ value | n }}%</b></div>
+{%- endmacro %}
+
+{% macro seg(parts, width=20) -%}
+  {%- set total = parts | sum(attribute=0) -%}
+  <svg class="seg" style="width: {{ width }}mm" viewBox="0 0 100 10" preserveAspectRatio="none"><rect width="100" height="10" fill="#eeebf6"></rect>
+  {%- if total -%}{%- set ns = namespace(x=0) -%}{%- for value, color in parts -%}{%- if value -%}<rect x="{{ ns.x }}" width="{{ value / total * 100 }}" height="10" fill="{{ color }}"></rect>{%- set ns.x = ns.x + value / total * 100 -%}{%- endif -%}{%- endfor -%}{%- endif -%}
+  </svg>
+{%- endmacro %}
+
+{% macro groups_mini(groups, count) -%}
+  {%- set parts = [] -%}{%- for key, color in L.group_color.items() -%}{%- set _ = parts.append((groups[key], color)) -%}{%- endfor -%}
+  {{ seg(parts, 15) }}
+{%- endmacro %}
+
+{# ---------------- Umumiy ko'rsatkichlar ---------------- #}
+{% if "summary" in sections %}
+<section>
+  {% call head("summary") %}Natijalar o'quv yili bo'yicha jamlangan; ball Nizom chegaralari bilan hisoblangan{% endcall %}
+  <div class="tiles">
+    <div class="tile" style="--c: #8d6fe0"><div class="v">{{ t.count }}</div><div class="k">Professor-o'qituvchilar</div><div class="s">Natijasi bor: {{ t.with_results }} · tasdiqlangan: {{ t.approved }}</div></div>
+    <div class="tile" style="--c: #dc3f8d"><div class="v">{{ t.avg | n(2) }} <small>ball</small></div><div class="k">O'rtacha natija</div><div class="s">Mediana {{ t.median | n(2) }} · eng yuqori {{ t.max | n(2) }}</div></div>
+    <div class="tile" style="--c: #f0a830"><div class="v">{{ t.avg_pct | n }}%</div><div class="k">Maksimal balldan</div><div class="s">Har bir o'qituvchi o'z jadvali maksimumiga nisbatan</div></div>
+    <div class="tile" style="--c: #1aa3a3"><div class="v">{{ t.participation | n }}%</div><div class="k">Faollik</div><div class="s">{{ t.active_people }} nafari kamida bitta hujjat yuklagan</div></div>
+    <div class="tile" style="--c: #5b6cf0"><div class="v">{{ t.docs }}</div><div class="k">Yuklangan hujjatlar</div><div class="s">Baholangan {{ t.docs_by_status.scored }} · qaytarilgan {{ t.docs_by_status.returned }}</div></div>
+    <div class="tile" style="--c: #1f9d6b"><div class="v">{{ t.files }}</div><div class="k">Tasdiqlovchi fayllar</div><div class="s">{{ data.faculties | length }} fakultet · {{ data.departments | length }} kafedra/bo'lim</div></div>
+  </div>
+
+  <div class="split" style="margin-top: 6mm">
+    <div class="card">
+      <h3>Samaradorlik guruhlari</h3>
+      {% set total_groups = t.count or 1 %}
+      <div class="donut">
+        <div class="donut-wrap"><svg viewBox="0 0 42 42">
+          <circle cx="21" cy="21" r="15.9155" fill="none" stroke="#eeebf6" stroke-width="6"></circle>
+          {% set ns = namespace(offset=25) %}
+          {% for key, color in L.group_color.items() %}{% set part = t.groups[key] / total_groups * 100 %}{% if part > 0 %}
+          <circle cx="21" cy="21" r="15.9155" fill="none" stroke="{{ color }}" stroke-width="6" stroke-dasharray="{{ part }} {{ 100 - part }}" stroke-dashoffset="{{ ns.offset }}"></circle>
+          {% set ns.offset = ns.offset - part %}{% endif %}{% endfor %}
+        </svg>
+        <div class="donut-label"><b>{{ t.count }}</b><span>nafar</span></div></div>
+        <div>
+          {% for key, label in L.group.items() %}
+          <div class="legend" style="margin-top: 1.6mm"><span><i style="background: {{ L.group_color[key] }}"></i>{{ label }}: <b>{{ t.groups[key] }}</b>{% if t.count %} ({{ (t.groups[key] / t.count * 100) | n }}%){% endif %}</span></div>
+          {% endfor %}
+        </div>
+      </div>
+      <p style="margin-top: 3mm; font-size: 7pt; color: #8a86a3">Nizom 3.4: me'yordan 50% va undan ortiq - yuqori, me'yordan past - past samaradorlik.</p>
+    </div>
+    <div class="card">
+      <h3>Yo'nalishlar bo'yicha o'rtacha ball</h3>
+      {% for code in category_codes %}{% set cmax = data.category_max[code] or 1 %}
+      <div class="hbar"><span class="lbl">{{ L.category_short[code] }}</span><div class="track"><div class="fill" style="width: {{ [t.categories[code] / cmax * 100, 100] | min }}%; background: {{ L.category_color[code] }}"></div></div><span class="num"><b>{{ t.categories[code] | n(2) }}</b> / {{ data.category_max[code] | n }}</span></div>
+      {% endfor %}
+      <p style="margin-top: 3mm; font-size: 7pt; color: #8a86a3">Har bir yo'nalish bo'yicha Nizomdagi eng yuqori ball bilan solishtirilgan.</p>
+    </div>
+  </div>
+
+  <h3>Toifalar bo'yicha</h3>
+  <table>
+    <thead><tr><th>Toifa</th><th class="n">O'qituvchi</th><th class="n">O'rtacha</th><th>Maksimumdan</th><th class="n">Faollik</th><th class="n">Hujjat</th><th>Guruhlar</th></tr></thead>
+    <tbody>
+    {% for key, label in L.track.items() %}{% set row = data.tracks[key] %}{% if row.count %}
+      <tr><td class="name">{{ label }}</td><td class="n">{{ row.count }}</td><td class="n"><b>{{ row.avg | n(2) }}</b></td><td>{{ pctbar(row.avg_pct) }}</td><td class="n">{{ row.participation | n }}%</td><td class="n">{{ row.docs }}</td><td>{{ groups_mini(row.groups, row.count) }}</td></tr>
+    {% endif %}{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+{# ---------------- Fakultetlar ---------------- #}
+{% macro unit_table(rows, with_faculty) -%}
+  {% if rows %}
+  <table>
+    <thead><tr><th>#</th><th style="width: 44mm">{{ "Kafedra / bo'lim" if with_faculty else "Fakultet" }}</th><th class="n">O'qit.</th><th class="n">O'rtacha</th><th>Maksimumdan</th><th class="n">Eng yuqori</th><th class="n">Faollik</th><th class="n">Hujjat</th><th class="n">Baholangan</th><th>Guruhlar</th></tr></thead>
+    <tbody>
+    {% for row in rows %}
+      <tr>
+        <td><span class="rank {{ 'r' ~ row.rank if row.rank <= 3 else '' }}">{{ row.rank }}</span></td>
+        <td class="name">{{ row.name }}{% if with_faculty %}<small>{{ row.faculty }}</small>{% endif %}</td>
+        <td class="n">{{ row.count }}</td>
+        <td class="n"><b>{{ row.avg | n(2) }}</b></td>
+        <td>{{ pctbar(row.avg_pct) }}</td>
+        <td class="n">{{ row.max | n(2) }}</td>
+        <td class="n">{{ row.participation | n }}%</td>
+        <td class="n">{{ row.docs }}</td>
+        <td class="n">{{ row.docs_by_status.scored }}</td>
+        <td>{{ groups_mini(row.groups, row.count) }}</td>
+      </tr>
+    {% endfor %}
+      <tr class="total"><td></td><td>Jami</td><td class="n">{{ t.count }}</td><td class="n">{{ t.avg | n(2) }}</td><td>{{ pctbar(t.avg_pct) }}</td><td class="n">{{ t.max | n(2) }}</td><td class="n">{{ t.participation | n }}%</td><td class="n">{{ t.docs }}</td><td class="n">{{ t.docs_by_status.scored }}</td><td>{{ groups_mini(t.groups, t.count) }}</td></tr>
+    </tbody>
+  </table>
+  <div class="legend">{% for key, label in L.group.items() %}<span><i style="background: {{ L.group_color[key] }}"></i>{{ label }}</span>{% endfor %}</div>
+  {% else %}<div class="empty">Tanlangan filtr bo'yicha ma'lumot yo'q</div>{% endif %}
+{%- endmacro %}
+
+{% if "faculties" in sections %}
+<section>
+  {% call head("faculties") %}O'rtacha ball bo'yicha tartiblangan. Faollik - kamida bitta hujjat yuklagan o'qituvchilar ulushi{% endcall %}
+  {{ unit_table(data.faculties, False) }}
+</section>
+{% endif %}
+
+{% if "departments" in sections %}
+<section>
+  {% call head("departments") %}Kafedra va bo'limlar o'rtacha ball bo'yicha reytingi{% endcall %}
+  {{ unit_table(data.departments, True) }}
+</section>
+{% endif %}
+
+{# ---------------- Yo'nalishlar (issiqlik xaritasi) ---------------- #}
+{% if "categories" in sections %}
+<section>
+  {% call head("categories") %}Har bir katakda shu yo'nalish bo'yicha o'rtacha ball; rang to'qligi - Nizom maksimumiga nisbati{% endcall %}
+  {% macro heat(rows) -%}
+  <table class="heat">
+    <thead><tr><th>{{ caller() }}</th>{% for code in category_codes %}<th class="n" style="text-align: center">{{ L.category_short[code] }}<br><span style="font-weight: 600; letter-spacing: 0">max {{ data.category_max[code] | n }}</span></th>{% endfor %}<th class="n">Jami</th></tr></thead>
+    <tbody>
+    {% for row in rows %}
+      <tr><td class="name">{{ row.name }}</td>
+      {% for code in category_codes %}{% set ratio = (row.categories[code] / (data.category_max[code] or 1)) %}
+        <td class="cell" style="background: rgba(141, 111, 224, {{ [0.06 + ratio * 0.8, 0.86] | min }}); color: {{ '#fff' if ratio > 0.55 else '#1a1338' }}">{{ row.categories[code] | n(2) }}</td>
+      {% endfor %}
+      <td class="n"><b>{{ row.avg | n(2) }}</b></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {%- endmacro %}
+  <h3 style="margin-top: 0">Fakultetlar</h3>
+  {% call heat(data.faculties) %}Fakultet{% endcall %}
+  <h3>Kafedralar</h3>
+  {% call heat(data.departments) %}Kafedra / bo'lim{% endcall %}
+</section>
+{% endif %}
+
+{# ---------------- Hujjatlar ---------------- #}
+{% if "documents" in sections %}
+<section>
+  {% call head("documents") %}Yuklangan dalillar va ularni ko'rib chiqish jarayoni{% endcall %}
+  <div class="card">
+    <h3>Oylar bo'yicha yuklangan hujjatlar</h3>
+    <table class="months">
+      <tr>{% for m in data.months %}<td class="bar"><span class="c">{{ m.count if m.count else "" }}</span><div class="col" style="height: {{ (m.pct * 0.34) | round(1) }}mm"></div></td>{% endfor %}</tr>
+      <tr>{% for m in data.months %}<td class="l">{{ m.label }}</td>{% endfor %}</tr>
+    </table>
+  </div>
+  <h3>Yo'nalishlar bo'yicha ko'rib chiqish holati</h3>
+  <table>
+    <thead><tr><th>Yo'nalish</th>{% for key, label in L.status.items() %}<th class="n">{{ label }}</th>{% endfor %}<th class="n">Jami</th><th>Holat</th></tr></thead>
+    <tbody>
+    {% for code in category_codes %}{% set p = data.pipeline[code] %}{% set total = p.values() | sum %}
+      <tr><td class="name">{{ L.category_short[code] }}</td>{% for key in L.status %}<td class="n">{{ p[key] }}</td>{% endfor %}<td class="n"><b>{{ total }}</b></td>
+      <td>{{ seg([(p.scored, "#1f9d6b"), (p.verified, "#8d6fe0"), (p.submitted, "#f0a830"), (p.returned, "#d63b34")], 24) }}</td></tr>
+    {% endfor %}
+      <tr class="total"><td>Jami</td>{% for key in L.status %}<td class="n">{{ t.docs_by_status[key] }}</td>{% endfor %}<td class="n">{{ t.docs }}</td><td></td></tr>
+    </tbody>
+  </table>
+  <div class="legend"><span><i style="background: #1f9d6b"></i>Baholangan</span><span><i style="background: #8d6fe0"></i>Xulosa berilgan</span><span><i style="background: #f0a830"></i>Ko'rib chiqilmoqda</span><span><i style="background: #d63b34"></i>Qaytarilgan</span></div>
+</section>
+{% endif %}
+
+{# ---------------- Eng yuqori / eng past ---------------- #}
+{% macro people_table(rows, numbered=True) -%}
+  <table>
+    <thead><tr>{% if numbered %}<th>#</th>{% endif %}<th>F.I.Sh.</th><th>Kafedra / bo'lim</th><th class="n">Ball</th><th>Maksimumdan</th><th class="n">Hujjat</th><th>Natija</th></tr></thead>
+    <tbody>
+    {% for p in rows %}
+      <tr>{% if numbered %}<td><span class="rank {{ 'r' ~ loop.index if loop.index <= 3 else '' }}">{{ loop.index }}</span></td>{% endif %}
+        <td class="name">{{ p.name }}<small>{{ p.position }}</small></td>
+        <td>{{ p.department }}</td>
+        <td class="n"><b>{{ p.score | n(2) }}</b></td>
+        <td>{{ pctbar(p.pct) }}</td>
+        <td class="n">{{ p.docs_total }}</td>
+        <td>{% if p.approved %}<span class="tag ok">Tasdiqlangan</span>{% else %}<span class="tag wait">Jarayonda</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+{%- endmacro %}
+
+{% if "top" in sections %}
+<section>
+  {% call head("top") %}Jami ball bo'yicha; toifalar aralash, foiz har kimning o'z jadvali maksimumiga nisbatan{% endcall %}
+  <h3 style="margin-top: 0">Eng yuqori natija ko'rsatgan {{ data.top | length }} nafar</h3>
+  {% if data.top %}{{ people_table(data.top) }}{% else %}<div class="empty">Ma'lumot yo'q</div>{% endif %}
+  {% if data.bottom %}
+  <h3>Eng past natijadagi {{ data.bottom | length }} nafar</h3>
+  {{ people_table(data.bottom, False) }}
+  {% endif %}
+</section>
+{% endif %}
+
+{# ---------------- Xodimlar ---------------- #}
+{% if "employees" in sections %}
+<section>
+  {% call head("employees") %}{{ data.people | length }} nafar · yo'nalishlar bo'yicha ball va yuklangan hujjatlar{% endcall %}
+  {% if data.people %}
+  <table>
+    <thead><tr><th>#</th><th style="width: 62mm">F.I.Sh. / kafedra</th>{% for code in category_codes %}<th class="n">{{ L.category_abbr[code] }}</th>{% endfor %}<th class="n">Jami</th><th class="n">Hujjat</th><th class="n">Fayl</th><th>Natija</th></tr></thead>
+    <tbody>
+    {% for p in data.people %}
+      <tr><td class="n" style="color: #8a86a3">{{ loop.index }}</td>
+        <td class="name">{{ p.name }}<small>{{ p.department }}{% if p.position %} · {{ p.position }}{% endif %}</small></td>
+        {% for code in category_codes %}<td class="n">{{ p.categories.get(code, 0) | n(2) }}</td>{% endfor %}
+        <td class="n"><b>{{ p.score | n(2) }}</b></td>
+        <td class="n">{{ p.docs_total }}</td>
+        <td class="n">{{ p.files }}</td>
+        <td>{% if p.approved %}<span class="tag ok">Tasdiq.</span>{% else %}<span class="tag wait">Jarayon</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<div class="empty">Tanlangan filtr bo'yicha xodim yo'q</div>{% endif %}
+</section>
+{% endif %}
+
+{# ---------------- Yakun ---------------- #}
+<div class="closing">
+  <div>
+    <p>Hisobot KPI tizimida {{ created }} holatiga avtomatik tuzildi. Raqamlar tizimdagi tasdiqlangan va jarayondagi natijalarni aks ettiradi; natijalar tasdiqlanguncha o'zgarishi mumkin. Hujjat haqiqiyligi va o'zgartirilmaganini QR kod orqali tekshirish mumkin.</p>
+    <div class="sign">
+      <div>Tayyorladi: {{ author }}</div>
+      <div>Imzo, sana</div>
+    </div>
+  </div>
+  <div class="qr"><img src="{{ qr }}" alt="QR"><p><b>{{ report.number }}</b>{{ verify_url | replace("https://", "") | replace("http://", "") }}</p></div>
+</div>
+</body>
+</html>

@@ -20,3 +20,4 @@ celery_app.conf.update(
 
 import app.tasks.maintenance  # noqa: E402,F401  registers tasks with celery_app
 import app.tasks.payroll_export  # noqa: E402,F401
+import app.tasks.council_report  # noqa: E402,F401
