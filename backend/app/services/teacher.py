@@ -71,6 +71,10 @@ def has_degree_conflict(user: User) -> bool:
     return user.kpi_track == "untitled" and user.academic_degree != AcademicDegree.none
 
 
+# Darajasiz jadvalda "Darslik yoki o'quv qo'llanma" bitta band: o'quv qo'llanma hujjatlari shunga ko'chadi.
+KEY_ALIASES = {"study_guide": "textbook"}
+
+
 def _remap_arizalar(db: Session, user: User, new_template_id: int, period: str) -> int:
     """Toifa yil o'rtasida o'zgarsa, arizalarni yangi jadvalning ma'nosi bir xil bandlariga ko'chiradi.
 
@@ -95,7 +99,7 @@ def _remap_arizalar(db: Session, user: User, new_template_id: int, period: str) 
             continue
         old = db.get(KpiIndicator, ariza.kpi_indicator_id)
         old_sub = db.get(KpiIndicatorSubItem, ariza.sub_item_id) if ariza.sub_item_id else None
-        target = by_key.get(old.key)
+        target = by_key.get(old.key) or by_key.get(KEY_ALIASES.get(old.key))
         target_sub = sub_by_key.get(old_sub.key) if old_sub else None
         if target is None or (target.id in has_subs and target_sub is None):
             unmatched += 1
