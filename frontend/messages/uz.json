@@ -279,7 +279,7 @@
     "startTitle": "Qanday boshlanadi",
     "startText": "Yuqoridan yo'nalishni tanlang, pastda mos bandni oching va «Hujjat qo'shish»ni bosing. Hujjatni avval yo'nalish mas'uli tekshiradi, keyin Ta'lim sifati bo'limi ball qo'yadi. Har qadam haqida bildirishnoma keladi",
     "hintsTitle": "Nimalarni yuklash mumkin (tavsiya)",
-    "hintsNote": "Xohlaganingizni yuklang: video dars, taqdimot yoki boshqasi. Hammasi shu band bo'yicha birga, {max} ballgacha baholanadi"
+    "hintsNote": "Ro'yxatdagilardan istalganiga mos hujjatni shu bandga yuklang - har biriga alohida joy yo'q. Hammasi shu band bo'yicha birga, {max} ballgacha baholanadi"
   },
   "desk": {
     "reviewTitle": "Xulosa berish",
@@ -475,7 +475,10 @@
     "unassignText": "{category} yo'nalishidagi hujjatlarni u endi tekshira olmaydi. Boshqa mas'ul bo'lmasa, bu yo'nalish hujjatlari kutib qoladi",
     "unassignDo": "Mas'ullikdan olish",
     "langNote": "Nizom matni tasdiqlangan tilida keltirilgan",
-    "hintsTitle": "Tavsiya: nima yuklash mumkin. Alohida ballanmaydi, hujjat bandga bitta umumiy yuklanadi"
+    "hintsTitle": "Tavsiya: nima yuklash mumkin. Alohida ballanmaydi, hujjat bandga bitta umumiy yuklanadi",
+    "hintsLabel": "Tavsiyalar",
+    "hintsPlaceholder": "a) ...\nb) ...",
+    "hintsHelp": "Har qatorda bitta tavsiya (a, b, c...). Ular alohida ballanmaydi: o'qituvchi bandga bitta umumiy hujjat yuklaydi."
   },
   "home2": {
     "todoEmpty": "Hozircha kutayotgan ish yo'q",

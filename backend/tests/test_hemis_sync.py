@@ -67,6 +67,9 @@ def template_track(db, user):
 
 @pytest.mark.parametrize("title,untitled,teaching", [
     ("Assistent", True, True), ("Assistent o‘qituvchi", True, True), ("Stajyor-o'qituvchi", True, True), ("Стажёр-преподаватель", True, True),
+    ("Stajer-o'qituvchi", True, True), ("STAJER-O‘QITUVCHI", True, True), ("Stajor o'qituvchi", True, True), ("Stajiyor-o'qituvchi", True, True),
+    ("Стажер-преподаватель", True, True), ("Стажёр-ўқитувчи", True, True), ("Asistent", True, True), ("Assistant", True, True), ("Ассистент", True, True),
+    ("Stajirovka bo'limi boshlig'i", False, False),
     ("Katta o'qituvchi", False, True), ("O‘qituvchi", False, True), ("Dotsent", False, True), ("Professor", False, True),
     ("Kafedra mudiri", False, True), ("Bosh hisobchi", False, False), ("Prorektor", False, False), (None, False, False),
 ])

@@ -52,8 +52,8 @@ def score(client, ariza_id, value, comment="Nizom bo'yicha"):
     return client.post(f"{API}/arizalar/{ariza_id}/score", json={"raw_score": value, "comment": comment})
 
 
-def with_subs(bands):
-    return next((i, subs) for i, subs in bands if subs)
+def with_hints(bands):
+    return next(i for i, _ in bands if i.hints)
 
 
 def without_subs(bands):
@@ -61,8 +61,8 @@ def without_subs(bands):
 
 
 def test_full_path_with_history(as_user, bands, staff, db_session):
-    indicator, subs = with_subs(bands)
-    response = submit(as_user(EMPLOYEE), indicator, subs[0])
+    indicator = with_hints(bands)
+    response = submit(as_user(EMPLOYEE), indicator)
     assert response.status_code == 201, response.text
     ariza = response.json()
     assert ariza["status"] == "submitted" and ariza["period"] == current_academic_year()
@@ -150,18 +150,19 @@ def test_unlimited_uploads_but_scoring_closes_at_max(as_user, bands, staff):
     assert submit(as_user(EMPLOYEE), indicator, title="Yana bittasi", content=PDF + b"x").status_code == 201
 
 
-def test_category_cap_and_sub_item_cap(as_user, bands, db_session, staff):
-    """Bandchalar yig'indisi band chegarasidan oshmaydi."""
-    indicator, subs = next((i, s) for i, s in bands if s and sum(x.max_score for x in s) > i.max_score)
+def test_hints_share_one_upload_and_indicator_cap(as_user, bands, db_session, staff):
+    """a/b/c/d - faqat tavsiya: hujjat bandning o'ziga yuklanadi, jami ball band chegarasidan oshmaydi."""
+    indicator = next(i for i, _ in bands if i.key == "publications")
+    assert indicator.hints and not dict(bands)[indicator]
     client = as_user(EMPLOYEE)
-    ids = [submit(client, indicator, s, title=f"Ish {s.letter}", content=PDF + s.key.encode()).json()["id"] for s in subs]
+    ids = [submit(client, indicator, title=f"Maqola {n}", content=PDF + bytes([n])).json()["id"] for n in range(5)]
     client = as_user(SCIENCE)
     for ariza_id in ids:
         review(client, ariza_id)
     client = as_user(QUALITY)
     total = 0.0
-    for ariza_id, sub in zip(ids, subs):
-        response = score(client, ariza_id, sub.max_score)
+    for ariza_id in ids:
+        response = score(client, ariza_id, 4)
         if response.status_code == 200:
             total += response.json()["awarded_score"]
     assert round(total, 2) == indicator.max_score

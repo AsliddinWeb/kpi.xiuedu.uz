@@ -17,10 +17,12 @@ from app.services.notifications import notify
 from app.services.nizom_templates import ensure_templates
 
 # Darajasiz jadval faqat assistent va stajyor o'qituvchilarga; qolgan barcha o'qituvchilar - darajali.
-_UNTITLED = re.compile(r"assis?tent|asistent|staj[yi]?or|ассистент|стаж[её]р", re.IGNORECASE)
+# HEMIS'da yozilishi har xil: Stajyor, Stajer, Stajor, Stajiyor, Стажёр, Стажер; Assistent, Asistent, Assistant.
+_UNTITLED_WORDS = r"as+is+t[ae]nt|staj[a-z]{0,3}r\b|ас+ис+т[еа]нт|стаж[а-яё]{0,3}р\b"
+_UNTITLED = re.compile(_UNTITLED_WORDS, re.IGNORECASE)
 _TEACHING = re.compile(
-    r"assis?tent|asistent|staj[yi]?or|o.?qituvchi|dotsent|professor|kafedra mudiri|"
-    r"ассистент|стаж[её]р|преподаватель|доцент|профессор|заведующий кафедрой|ўқитувчи",
+    _UNTITLED_WORDS + r"|o.?qituvchi|dotsent|professor|kafedra mudiri|"
+    r"преподаватель|доцент|профессор|заведующий кафедрой|ўқитувчи|ўқитувчиси",
     re.IGNORECASE,
 )
 _APOSTROPHES = str.maketrans({c: "'" for c in "‘’ʻʼ`´"})

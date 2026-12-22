@@ -41,3 +41,16 @@ def test_keys_are_unique_inside_a_table():
 def test_content_items_are_hints_not_scored_parts(track):
     content = next(i for c in TABLES[track].categories for i in c.indicators if i.key == "content")
     assert content.sub_items == () and len(content.hints) == 4 and content.max_score == 5
+
+
+@pytest.mark.parametrize("track", TABLES)
+def test_only_leadership_has_scored_sub_items(track):
+    """Hujjat yuklanadigan bandlarda a/b/c/d - faqat tavsiya: bitta umumiy yuklash, band chegarasida ball."""
+    for category in TABLES[track].categories:
+        for indicator in category.indicators:
+            if category.is_bonus:
+                assert indicator.sub_items
+            else:
+                assert indicator.sub_items == (), indicator.key
+    keys_with_hints = {i.key for c in TABLES[track].categories for i in c.indicators if i.hints}
+    assert {"content", "hemis_activity", "qualification", "foreign", "publications", "funding", "awards"} <= keys_with_hints

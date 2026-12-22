@@ -7,7 +7,6 @@ from sqlalchemy import select
 
 from app.models.ariza import Ariza, ArizaStatus
 from app.models.kpi_indicator import KpiIndicator
-from app.models.kpi_indicator_sub_item import KpiIndicatorSubItem
 from app.models.notification import Notification
 from app.models.teaching_subject import TeachingSubject
 from app.models.user import UserRole
@@ -43,7 +42,7 @@ def plan(as_user, staff, lessons):
     client = as_user(TEACHER)
     body = client.post(API, json={"period": PERIOD}).json()
     for payload in (
-        item(kpi_key="publications.oak", planned_score=3), item("methodical", "m10", title="Sillabus", quantity=1),
+        item(kpi_key="publications", planned_score=3), item("methodical", "m10", title="Sillabus", quantity=1),
         item("mentoring", "m39", title="Sport tadbiri", quantity=2, semester=0),
     ):
         response = client.post(f"{API}/{body['id']}/items", json=payload)
@@ -101,16 +100,17 @@ def test_item_rules(as_user, plan):
     assert client.post(url, json=item(section="methodical")).status_code == 422  # tur boshqa bo'limniki
     assert client.post(url, json=item("teaching", "custom")).status_code == 422  # yuklama faqat me'yor bo'yicha
     assert client.post(url, json=item("teaching", "9a", quantity=8)).status_code == 422  # ko'pi bilan 7 bitiruvchi
-    assert client.post(url, json=item(kpi_key="publications.oak", planned_score=4)).status_code == 422  # max 3
+    assert client.post(url, json=item(kpi_key="publications", planned_score=15)).status_code == 422  # max 14
+    assert client.post(url, json=item(kpi_key="publications.oak", planned_score=1)).status_code == 422  # bandchalar yo'q
     assert client.post(url, json=item(kpi_key="leadership.rector", planned_score=1)).status_code == 422
     body = client.post(url, json=item("teaching", "9a", quantity=4)).json()
     assert next(i for i in body["items"] if i["work_type"] == "9a")["hours"] == 100
 
 
 def test_expected_score_respects_nizom_limits(as_user, plan):
-    """Ikki qator bitta bandchaga 3+3 ball rejalashtirsa ham jadval 3 balldan ortig'ini hisoblamaydi."""
-    body = as_user(TEACHER).post(f"{API}/{plan['id']}/items", json=item(kpi_key="publications.oak", planned_score=3)).json()
-    assert body["expected_score"] == 3
+    """Ikki qator bitta bandga 3+12 ball rejalashtirsa ham jadval band chegarasidan (14) ortig'ini hisoblamaydi."""
+    body = as_user(TEACHER).post(f"{API}/{plan['id']}/items", json=item(kpi_key="publications", planned_score=12)).json()
+    assert body["expected_score"] == 14
 
 
 def test_submit_needs_every_required_section(as_user, plan):
@@ -164,12 +164,10 @@ def test_visibility(as_user, plan):
 def test_progress_comes_from_hemis_and_accepted_documents(as_user, db_session, plan, staff, monkeypatch):
     approve(as_user, plan["id"])
     staff["employee"].hemis_id = "501"
-    sub = db_session.scalar(
-        select(KpiIndicatorSubItem).join(KpiIndicator).where(KpiIndicatorSubItem.key == "publications.oak").order_by(KpiIndicator.id)
-    )
+    indicator = db_session.scalar(select(KpiIndicator).where(KpiIndicator.key == "publications").order_by(KpiIndicator.id))
     for status, score in ((ArizaStatus.scored, 3), (ArizaStatus.submitted, None)):
         db_session.add(Ariza(
-            user_id=staff["employee"].id, kpi_indicator_id=sub.kpi_indicator_id, sub_item_id=sub.id, period=PERIOD,
+            user_id=staff["employee"].id, kpi_indicator_id=indicator.id, period=PERIOD,
             title="Maqola", status=status, awarded_score=score,
         ))
     db_session.commit()

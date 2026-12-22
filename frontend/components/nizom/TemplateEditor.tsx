@@ -11,7 +11,7 @@ import { fmtScore, parseScore } from "@/lib/format";
 import type { Template } from "@/lib/types";
 
 type Sub = { uid: number; id?: number; letter: string; label: string; max: string; cap: string };
-type Ind = { uid: number; id?: number; number: string; name: string; max: string; split: boolean; file: boolean; subs: Sub[] };
+type Ind = { uid: number; id?: number; number: string; name: string; max: string; split: boolean; file: boolean; subs: Sub[]; hints: string };
 type Cat = { id: number; name: string; bonus: boolean; max: string; indicators: Ind[] };
 
 let uid = 0;
@@ -24,6 +24,7 @@ function toDraft(template: Template): Cat[] {
     id: c.id, name: c.name, bonus: c.is_bonus_category, max: fmtScore(c.max_score),
     indicators: c.indicators.map((i) => ({
       uid: ++uid, id: i.id, number: i.number ?? "", name: i.name, max: fmtScore(i.max_score), split: i.split_by_authors, file: i.requires_file,
+      hints: (i.hints ?? []).join("\n"),
       subs: i.sub_items.map((s) => ({ uid: ++uid, id: s.id, letter: s.letter ?? "", label: s.label, max: fmtScore(s.max_score), cap: s.per_author_cap == null ? "" : fmtScore(s.per_author_cap) })),
     })),
   }));
@@ -46,8 +47,8 @@ export default function TemplateEditor({ template, onClose, onSaved }: { templat
   const problems = [
     ...(base !== 100 ? [t("errBase", { sum: fmtScore(base) })] : []),
     ...cats.filter((c) => total(c.indicators) !== num(c.max)).map((c) => t("errCategory", { name: c.name, sum: fmtScore(total(c.indicators)), max: c.max })),
-    ...cats.flatMap((c) => c.indicators.filter((i) => i.subs.length && total(i.subs) < num(i.max)).map((i) => t("errIndicator", { number: i.number, sum: fmtScore(total(i.subs)), max: i.max }))),
-    ...(cats.some((c) => c.indicators.some((i) => !i.name.trim() || num(i.max) <= 0 || i.subs.some((s) => !s.label.trim() || num(s.max) <= 0))) ? [t("errEmpty")] : []),
+    ...cats.filter((c) => c.bonus).flatMap((c) => c.indicators.filter((i) => i.subs.length && total(i.subs) < num(i.max)).map((i) => t("errIndicator", { number: i.number, sum: fmtScore(total(i.subs)), max: i.max }))),
+    ...(cats.some((c) => c.indicators.some((i) => !i.name.trim() || num(i.max) <= 0 || (c.bonus && i.subs.some((s) => !s.label.trim() || num(s.max) <= 0)))) ? [t("errEmpty")] : []),
   ];
 
   async function save() {
@@ -60,7 +61,8 @@ export default function TemplateEditor({ template, onClose, onSaved }: { templat
             id: c.id, max_score: num(c.max),
             indicators: c.indicators.map((i) => ({
               id: i.id, number: i.number.trim() || null, name: i.name.trim(), max_score: num(i.max), split_by_authors: i.split, requires_file: i.file,
-              sub_items: i.subs.map((s) => ({ id: s.id, letter: s.letter.trim() || null, label: s.label.trim(), max_score: num(s.max), per_author_cap: s.cap.trim() ? num(s.cap) : null })),
+              sub_items: c.bonus ? i.subs.map((s) => ({ id: s.id, letter: s.letter.trim() || null, label: s.label.trim(), max_score: num(s.max), per_author_cap: s.cap.trim() ? num(s.cap) : null })) : [],
+              hints: c.bonus ? [] : i.hints.split("\n").map((h) => h.trim()).filter(Boolean),
             })),
           })),
         },
@@ -96,6 +98,12 @@ export default function TemplateEditor({ template, onClose, onSaved }: { templat
                   <label className="flex items-center gap-2"><input type="checkbox" checked={i.split} onChange={(e) => patchInd(c.id, i.uid, { split: e.target.checked })} className="accent-[var(--accent)]" />{t("splitLabel")}</label>
                   <label className="flex items-center gap-2"><input type="checkbox" checked={i.file} onChange={(e) => patchInd(c.id, i.uid, { file: e.target.checked })} className="accent-[var(--accent)]" />{t("fileLabel")}</label>
                 </div>
+                {!c.bonus ? (
+                  <div className="sm:pl-16">
+                    <textarea aria-label={t("hintsLabel")} rows={Math.max(2, i.hints.split("\n").length)} value={i.hints} onChange={(e) => patchInd(c.id, i.uid, { hints: e.target.value })} placeholder={t("hintsPlaceholder")} className={`${inputClass} text-[13px]`} />
+                    <p className="mt-1 text-xs text-text-3">{t("hintsHelp")}</p>
+                  </div>
+                ) : (
                 <div className="space-y-2 sm:pl-16">
                   {i.subs.map((s) => (
                     <div key={s.uid} className="flex flex-wrap items-start gap-2 sm:flex-nowrap">
@@ -108,10 +116,11 @@ export default function TemplateEditor({ template, onClose, onSaved }: { templat
                   ))}
                   <Button size="sm" tone="ghost" icon={IconPlus} onClick={() => patchInd(c.id, i.uid, { subs: [...i.subs, { uid: ++uid, letter: "", label: "", max: "", cap: "" }] })}>{t("addSub")}</Button>
                 </div>
+                )}
               </div>
             ))}
             <div className="px-5 py-3">
-              <Button size="sm" tone="ghost" icon={IconPlus} onClick={() => patchCat(c.id, { indicators: [...c.indicators, { uid: ++uid, number: "", name: "", max: "", split: false, file: true, subs: [] }] })}>{t("addIndicator")}</Button>
+              <Button size="sm" tone="ghost" icon={IconPlus} onClick={() => patchCat(c.id, { indicators: [...c.indicators, { uid: ++uid, number: "", name: "", max: "", split: false, file: true, subs: [], hints: "" }] })}>{t("addIndicator")}</Button>
             </div>
           </div>
         </Card>

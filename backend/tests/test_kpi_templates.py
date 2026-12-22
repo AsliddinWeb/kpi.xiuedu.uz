@@ -89,3 +89,18 @@ def test_previous_year_table_is_read_only(client, db_session, titled):
     assert client.patch(f"{API}/{titled['id']}", json={"name": "X"}).status_code == 409
     _login(client, "employee@test.com")
     assert client.get(f"{API}/{titled['id']}").status_code == 404
+
+
+def test_sub_items_only_in_leadership_and_hints_are_saved(client, titled):
+    categories = copy.deepcopy(titled["categories"])
+    target = next(i for i in categories[0]["indicators"] if i["max_score"] > 1)
+    target["sub_items"] = [{"letter": "a", "label": "Alohida bandcha", "max_score": target["max_score"]}]
+    assert _patch(client, titled, categories).status_code == 400
+
+    categories = copy.deepcopy(titled["categories"])
+    categories[0]["indicators"][1]["hints"] = ["a) Birinchi tavsiya", "  ", "b) Ikkinchi"]
+    body = _patch(client, titled, categories)
+    assert body.status_code == 200, body.text
+    assert body.json()["categories"][0]["indicators"][1]["hints"] == ["a) Birinchi tavsiya", "b) Ikkinchi"]
+    leadership = body.json()["categories"][-1]["indicators"][0]
+    assert len(leadership["sub_items"]) == 4

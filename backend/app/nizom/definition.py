@@ -31,6 +31,8 @@ class Indicator:
     # Nizom: "Ballar barcha mualliflar o'rtasida teng taqsimlanadi".
     split_by_authors: bool = False
     requires_file: bool = True
+    # Faqat rahbariyat tavsiya ballari (rektor va 3 prorektor) uchun: har biri alohida ball qo'yadi.
+    # Hujjat yuklanadigan bandlarda a/b/c/d bandchalari ballanmaydi - ular `hints` (tavsiya).
     sub_items: tuple[SubItem, ...] = field(default=())
     # Alohida ballanmaydigan, faqat yo'l-yo'riq: nima yuklash mumkin. Hujjat bandning o'ziga bitta umumiy yuklanadi
     # va mas'ul butun band chegarasida ball qo'yadi (bazada `kpi_indicators.description`, har qator alohida).
@@ -73,12 +75,16 @@ LEADER_SLOTS = {
 }
 
 
+def _pts(value: float) -> str:
+    return f"{value:g}".replace(".", ",") + " ball"
+
+
 def _hemis(number: str) -> Indicator:
     return Indicator(
         number, "hemis_activity", "Professor-o'qituvchilarning HEMIS (hemis.xiuedu.uz) axborot tizimidagi faolligi", 3,
-        sub_items=(
-            SubItem("a", "hemis_activity.resources", "HEMIS axborot tizimida professor-o'qituvchilar tomonidan yaratilgan sifatli resurslar (ilmiy, uslubiy va tarbiyaviy)", 2),
-            SubItem("b", "hemis_activity.mastery", "HEMIS axborot tizimida talabalarning o'zlashtirish ko'rsatkichi", 1),
+        hints=(
+            "a) HEMIS axborot tizimida professor-o'qituvchilar tomonidan yaratilgan sifatli resurslar (ilmiy, uslubiy va tarbiyaviy) - 2 ballgacha",
+            "b) HEMIS axborot tizimida talabalarning o'zlashtirish ko'rsatkichi - 1 ballgacha",
         ),
     )
 
@@ -102,10 +108,10 @@ def _survey(number: str, score: float) -> Indicator:
 def _qualification(number: str, total: float, internship: float) -> Indicator:
     return Indicator(
         number, "qualification", "Pedagog xodimlarning malaka oshirganligi", total,
-        sub_items=(
-            SubItem("a", "qualification.local", "Pedagog xodimlarning malaka oshirganligi (Mahalliy)", 2),
-            SubItem("b", "qualification.internship", "Pedagog xodimlarning malaka oshirganligi / (stajirovka) dasturdagi ishtiroki", internship),
-            SubItem("c", "qualification.exchange", "Xalqaro almashinuv dasturlarida ishtiroki", 2),
+        hints=(
+            "a) Pedagog xodimlarning malaka oshirganligi (Mahalliy) - 2 ballgacha",
+            f"b) Pedagog xodimlarning malaka oshirganligi / (stajirovka) dasturdagi ishtiroki - {_pts(internship)}gacha",
+            "c) Xalqaro almashinuv dasturlarida ishtiroki - 2 ballgacha",
         ),
     )
 
@@ -119,10 +125,10 @@ def _foreign(number: str, total: float, a: float, b: float, d: float) -> Indicat
         number, "foreign",
         "Professor-o'qituvchilarni xorijiy (QS, THE, ARWU TOP-1000 talik) OTMlarida dars mashg'ulotlarini olib borganligi, xorijlik olimlar (ekspert, mutaxassis)ni universitetga dars mashg'ulotlarini olib borishga jalb qilganligi yoki universitetga xorijlik talabalarni jalb qilganligi va universitet bilan xalqaro aloqalarni mustahkamlashda qo'shgan hissasi",
         total,
-        sub_items=(
-            SubItem("a", "foreign.teaching", "Xorijiy OTMlarda dars mashg'ulotlarini olib borganligi", a),
-            SubItem("b", "foreign.experts", "Xorijiy mutaxassislarni universitetga dars mashg'ulotlarini olib borishga jalb qilganligi", b),
-            SubItem("d", "foreign.students", "Xorijlik talabalarni jalb qilganligi, xalqaro aloqalarni mustahkamlashda qo'shgan hissasi", d),
+        hints=(
+            f"a) Xorijiy OTMlarda dars mashg'ulotlarini olib borganligi - {_pts(a)}gacha",
+            f"b) Xorijiy mutaxassislarni universitetga dars mashg'ulotlarini olib borishga jalb qilganligi - {_pts(b)}gacha",
+            f"d) Xorijlik talabalarni jalb qilganligi, xalqaro aloqalarni mustahkamlashda qo'shgan hissasi - {_pts(d)}gacha",
         ),
     )
 
@@ -130,13 +136,13 @@ def _foreign(number: str, total: float, a: float, b: float, d: float) -> Indicat
 def _publications(number: str, citation_unit: str) -> Indicator:
     return Indicator(
         number, "publications", "Ilmiy nashrlarda chop etgan maqolalar va monografiya", 14, split_by_authors=True,
-        sub_items=(
-            SubItem("a", "publications.theses", "Xalqaro va respublika ilmiy-amaliy konferensiyalarda chop etilgan tezislar (mualliflarga bo'linganda 1 baldan oshmaydi)", 2, 1),
-            SubItem("b", "publications.oak", "OAK e'tirof etgan jurnallarda (mualliflarga bo'linganda 3 baldan oshmaydi)", 3, 3),
-            SubItem("d", "publications.impact", "\"Impakt-faktor\" jamlanmasiga kiruvchi jurnallarda chop etilgan maqolalar (mualliflarga bo'linganda 2 baldan oshmaydi)", 2, 2),
-            SubItem("e", "publications.scopus", "Scopus, Web of Science jurnallari va Scopus konferensiyalarida chop etilgan maqolalar (mualliflarga bo'linganda 4 baldan oshmaydi)", 4, 4),
-            SubItem("f", "publications.citations", f"Xalqaro ko'rsatkichlarga ko'ra universitet professor-o'qituvchilari nashrlariga iqtiboslar (H-indeks) \"Web of Science\", \"Scopus\" va \"Google Scholar\" bazalari bo'yicha mavjudligi (har bir baza uchun {citation_unit} balldan)", 3),
-            SubItem("g", "publications.monograph", "Respublika yoki xalqaro miqyosida chop etilgan monografiya", 2),
+        hints=(
+            "a) Xalqaro va respublika ilmiy-amaliy konferensiyalarda chop etilgan tezislar - 2 ballgacha (mualliflarga bo'linganda 1 baldan oshmaydi)",
+            "b) OAK e'tirof etgan jurnallarda - 3 ballgacha (mualliflarga bo'linganda 3 baldan oshmaydi)",
+            "d) \"Impakt-faktor\" jamlanmasiga kiruvchi jurnallarda chop etilgan maqolalar - 2 ballgacha (mualliflarga bo'linganda 2 baldan oshmaydi)",
+            "e) Scopus, Web of Science jurnallari va Scopus konferensiyalarida chop etilgan maqolalar - 4 ballgacha (mualliflarga bo'linganda 4 baldan oshmaydi)",
+            f"f) Xalqaro ko'rsatkichlarga ko'ra universitet professor-o'qituvchilari nashrlariga iqtiboslar (H-indeks) \"Web of Science\", \"Scopus\" va \"Google Scholar\" bazalari bo'yicha mavjudligi (har bir baza uchun {citation_unit} balldan) - 3 ballgacha",
+            "g) Respublika yoki xalqaro miqyosida chop etilgan monografiya - 2 ballgacha",
         ),
     )
 
@@ -144,9 +150,9 @@ def _publications(number: str, citation_unit: str) -> Indicator:
 def _funding(number: str) -> Indicator:
     return Indicator(
         number, "funding", "Universitet va kafedralar moddiy-texnik bazasini mustahkamlash uchun xo'jalik shartnomalar asosida mablag'lar jalb etish", 2,
-        sub_items=(
-            SubItem("a", "funding.over5", "5 mln so'mdan oshsa", 2),
-            SubItem("b", "funding.upto5", "5 mln so'mgacha", 1),
+        hints=(
+            "a) 5 mln so'mdan oshsa - 2 ball",
+            "b) 5 mln so'mgacha - 1 ball",
         ),
     )
 
@@ -154,9 +160,9 @@ def _funding(number: str) -> Indicator:
 def _awards(number: str) -> Indicator:
     return Indicator(
         number, "awards", "Davlat mukofotlari, faxriy unvonlar, ko'krak nishonlari, xalqaro va respublika darajasidagi e'tiroflar", 2,
-        sub_items=(
-            SubItem("a", "awards.state", "Davlat mukofotlari", 1),
-            SubItem("b", "awards.honorary", "Faxriy unvonlar, ko'krak nishonlari, xalqaro va respublika darajasidagi e'tiroflar", 1),
+        hints=(
+            "a) Davlat mukofotlari - 1 ball",
+            "b) Faxriy unvonlar, ko'krak nishonlari, xalqaro va respublika darajasidagi e'tiroflar - 1 ball",
         ),
     )
 
@@ -213,9 +219,9 @@ TITLED = Table(
         )),
         Category(SCIENCE, "Ilmiy ishlari", 34, (
             _publications("12", "0,5"),
-            Indicator("13", "dissertation", "Pedagog xodimning dissertatsiya himoyasi, Fan doktori (DSc), (maslahatchilik) yoki Falsafa fanlari bo'yicha doktori (PhD) ilmiy rahbarligi (tasdiqlangan avtoreferat yoki diplom ilova qilinadi) va ilmiy unvon olganligi", 6, sub_items=(
-                SubItem("a", "dissertation.dsc", "Fan doktori (DSc) yoki Professorlik", 3),
-                SubItem("b", "dissertation.phd", "Falsafa fanlari doktori (PhD) va dotsentlik", 3),
+            Indicator("13", "dissertation", "Pedagog xodimning dissertatsiya himoyasi, Fan doktori (DSc), (maslahatchilik) yoki Falsafa fanlari bo'yicha doktori (PhD) ilmiy rahbarligi (tasdiqlangan avtoreferat yoki diplom ilova qilinadi) va ilmiy unvon olganligi", 6, hints=(
+                "a) Fan doktori (DSc) yoki Professorlik - 3 ball",
+                "b) Falsafa fanlari doktori (PhD) va dotsentlik - 3 ball",
             )),
             Indicator("14", "intellectual_property", "Mualliflikda olgan Intellektual mulk ob'yektlari (Ixtiro, patent, mualliflik guvohnomalari, AKT dasturlari va h.k.)", 3),
             Indicator("15", "science_events", "Universitet nomidan ilmiy tadbirlarni tashkil etish, ilmiy anjumanlarda faol ishtirok etish (ma'ruza, ko'rgazma, yarmarka, seminar, tanlovlar)", 2),
@@ -245,9 +251,9 @@ UNTITLED = Table(
             _practitioners("6"),
             _survey("7", 3),
             _qualification("9", 8, 4),
-            Indicator("9", "admission", "Professor-o'qituvchilarning bakalavriat ta'lim yo'nalishlariga abituriyentlarni (qabul komissiyasiga) jalb etishda targ'ibot va tashviqot jarayonlarida faol ishtirok etganligi, jalb etilishi hamda bakalavr va magistrlarining bandligi va ishga joylashtirilishida ishtiroki", 3, sub_items=(
-                SubItem("a", "admission.recruit", "Ta'lim yo'nalishlari va mutaxassisliklari bo'yicha talaba va magistrantlarni universitetga qabul jarayoniga jalb etish", 1),
-                SubItem("b", "admission.employment", "Talabalar va magistrantlarning bandligi va ishga joylashtirishdagi ishtiroki", 2),
+            Indicator("9", "admission", "Professor-o'qituvchilarning bakalavriat ta'lim yo'nalishlariga abituriyentlarni (qabul komissiyasiga) jalb etishda targ'ibot va tashviqot jarayonlarida faol ishtirok etganligi, jalb etilishi hamda bakalavr va magistrlarining bandligi va ishga joylashtirilishida ishtiroki", 3, hints=(
+                "a) Ta'lim yo'nalishlari va mutaxassisliklari bo'yicha talaba va magistrantlarni universitetga qabul jarayoniga jalb etish - 1 ball",
+                "b) Talabalar va magistrantlarning bandligi va ishga joylashtirishdagi ishtiroki - 2 ball",
             )),
             Indicator("10", "outreach_lessons", "Professional ta'lim, texnikumlar, akademik litsey, umumta'lim maktablarida Mahorat darslarini o'tish", 2),
         )),

@@ -279,7 +279,7 @@
     "startTitle": "How to start",
     "startText": "Pick a category above, open the matching clause and press “Add document”. The reviewer checks it first, then the quality office scores it. You get a notification at each step",
     "hintsTitle": "What you can upload (suggestions)",
-    "hintsNote": "Upload whatever fits: a video lesson, slides or anything else. Everything is scored together under this item, up to {max} points"
+    "hintsNote": "Upload a document for any of the hints to this item — there is no separate slot for each. Everything is scored together under this item, up to {max} points"
   },
   "desk": {
     "reviewTitle": "Review",
@@ -475,7 +475,10 @@
     "unassignText": "They will no longer review documents in {category}. If nobody else is assigned, those documents will wait",
     "unassignDo": "Remove",
     "langNote": "The Regulation's text is shown in its original Uzbek, as approved by the university",
-    "hintsTitle": "Suggestions for what to upload. Not scored separately: documents go to the item as a whole"
+    "hintsTitle": "Suggestions for what to upload. Not scored separately: documents go to the item as a whole",
+    "hintsLabel": "Hints",
+    "hintsPlaceholder": "a) ...\nb) ...",
+    "hintsHelp": "One hint per line (a, b, c...). They are not scored separately: the teacher uploads one shared document to the item."
   },
   "home2": {
     "todoEmpty": "Nothing is waiting right now",

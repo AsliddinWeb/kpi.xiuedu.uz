@@ -84,6 +84,9 @@ def _validate(categories: list[CategoryIn], existing: dict[int, KpiCategory], lo
         if round(sum(i.max_score for i in category.indicators), 2) != category.max_score:
             raise HTTPException(status_code=400, detail=t("category_max_score_mismatch", locale))
         for indicator in category.indicators:
+            # Hujjat yuklanadigan bandda a/b/c/d alohida ballanmaydi (tavsiya); bandchalar faqat rahbariyat ballarida.
+            if indicator.sub_items and not existing[category.id].is_bonus_category:
+                raise HTTPException(status_code=400, detail=t("sub_items_only_bonus", locale))
             # Nizomda bandchalar yig'indisi band balidan ko'p bo'lishi mumkin, kam bo'lishi mumkin emas.
             if indicator.sub_items and round(sum(s.max_score for s in indicator.sub_items), 2) < indicator.max_score:
                 raise HTTPException(status_code=400, detail=t("sub_items_below_indicator", locale))
@@ -117,6 +120,8 @@ def _apply(db: Session, template: KpiTemplate, categories: list[CategoryIn], loc
                 db.add(indicator)
             for field in ("number", "name", "max_score", "split_by_authors", "requires_file"):
                 setattr(indicator, field, getattr(indicator_in, field))
+            if indicator_in.hints is not None:
+                indicator.description = "\n".join(h.strip() for h in indicator_in.hints if h.strip()) or None
             indicator.order_index = order
             db.flush()
             kept_indicators.add(indicator.id)

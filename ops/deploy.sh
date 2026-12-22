@@ -114,6 +114,8 @@ step "6. Migratsiya"
 
 step "7. Ishga tushirish"
 "${COMPOSE[@]}" up -d --build
+# nginx sozlamasi fayl sifatida ulangan: o'zgargan bo'lsa ham konteyner qayta yaratilmaydi, shuning uchun qayta o'qitiladi.
+"${COMPOSE[@]}" exec -T nginx nginx -t >/dev/null 2>&1 && "${COMPOSE[@]}" exec -T nginx nginx -s reload >/dev/null 2>&1 || warn "nginx sozlamasi qayta o'qilmadi"
 
 step "8. Tekshiruv"
 for _ in $(seq 1 30); do
@@ -130,8 +132,13 @@ restarting="$("${COMPOSE[@]}" ps 2>/dev/null | grep -i restarting || true)"
 "${COMPOSE[@]}" ps
 echo "  /health: ok"
 
+step "9. Toifa va jadvallar"
+# Lavozim qoidalari o'zgargan bo'lsa (masalan, "Stajer"), o'qituvchilar darhol to'g'ri jadvalga o'tadi.
+"${COMPOSE[@]}" exec -T backend python -c \
+  "from app.tasks.maintenance import refresh_assignments; print('  Jadvali o\'zgargan o\'qituvchilar:', refresh_assignments())"
+
 if $HEMIS_SYNC; then
-  step "9. HEMIS'dan yangilash (bir necha daqiqa olishi mumkin)"
+  step "10. HEMIS'dan yangilash (bir necha daqiqa olishi mumkin)"
   "${COMPOSE[@]}" exec -T backend python -c \
     "from app.tasks.maintenance import sync_all_from_hemis; print('  ', sync_all_from_hemis())"
 fi

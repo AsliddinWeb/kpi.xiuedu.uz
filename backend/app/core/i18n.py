@@ -598,6 +598,11 @@ MESSAGES: dict[str, dict[str, str]] = {
         "ru": "Тот, кто ставит баллы или утверждает, и ректор не могут быть ответственными",
         "en": "Those who score or approve, and the rector, cannot be reviewers",
     },
+    "sub_items_only_bonus": {
+        "uz": "Bandchalar faqat rahbariyat ballarida bo'ladi; boshqa bandlarda a, b, c... tavsiya sifatida yoziladi",
+        "ru": "Подпункты возможны только в баллах руководства; в остальных пунктах a, b, c... пишутся как рекомендации",
+        "en": "Sub-items exist only in the leadership points; elsewhere a, b, c... are written as hints",
+    },
     "sub_items_below_indicator": {
         "uz": "Bandchalar yig'indisi band balidan kam bo'lmasin",
         "ru": "Сумма подпунктов не должна быть меньше балла пункта",

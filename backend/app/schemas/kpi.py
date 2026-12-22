@@ -1,3 +1,5 @@
+from typing import Annotated
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.company_settings import PeriodType
@@ -71,7 +73,10 @@ class IndicatorIn(BaseModel):
     max_score: float = Field(gt=0, le=100)
     split_by_authors: bool = False
     requires_file: bool = True
+    # Faqat rahbariyat bandida (bonus yo'nalish) bandchalar bo'ladi; boshqa bandlarda a/b/c/d - tavsiya.
     sub_items: list[SubItemIn] = Field(default=[], max_length=50)
+    # None - tavsiyalar o'zgarmaydi.
+    hints: list[Annotated[str, Field(max_length=1000)]] | None = Field(default=None, max_length=30)
 
 
 class CategoryIn(BaseModel):
