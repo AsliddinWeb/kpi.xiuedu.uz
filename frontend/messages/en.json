@@ -21,7 +21,11 @@
     "range": "{from}–{to} of {total}",
     "prevPage": "Previous page",
     "nextPage": "Next page",
-    "pageN": "Page {n}"
+    "pageN": "Page {n}",
+    "fileUnreadable": "Could not read «{name}». If it is inside an archive (WinRAR, ZIP), extract it to a folder first, then choose it again",
+    "uploadFailed": "The files were not sent: the connection dropped. Check the internet and send again. Your files are still selected",
+    "uploading": "Uploading files",
+    "processing": "Checking…"
   },
   "category": {
     "methodical": "Teaching and methodical work",

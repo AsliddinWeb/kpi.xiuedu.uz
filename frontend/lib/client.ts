@@ -7,7 +7,13 @@ export class ApiError extends Error {
   }
 }
 
-type Options = { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; json?: unknown; form?: FormData };
+type Options = {
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  json?: unknown;
+  form?: FormData;
+  /** Fayl yuborilayotganda 0..1 oralig'ida yuborilgan qism */
+  onProgress?: (fraction: number) => void;
+};
 
 let refreshing: Promise<boolean> | null = null;
 let lastRefresh = 0;
@@ -30,7 +36,24 @@ export function sinceRefresh(): number {
   return Date.now() - lastRefresh;
 }
 
-function send(path: string, { method = "GET", json, form }: Options) {
+/** fetch yuklash jarayonini ko'rsatmaydi, shuning uchun fayllar XMLHttpRequest bilan yuboriladi. */
+function sendWithProgress(path: string, method: string, form: FormData, onProgress: (fraction: number) => void): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, `/api/v1${path}`);
+    xhr.setRequestHeader("Accept-Language", document.documentElement.lang);
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) onProgress(event.loaded / event.total);
+    };
+    xhr.onload = () => resolve(new Response(xhr.status === 204 ? null : xhr.responseText, { status: xhr.status }));
+    xhr.onerror = () => reject(new TypeError("network"));
+    xhr.onabort = () => reject(new TypeError("aborted"));
+    xhr.send(form);
+  });
+}
+
+function send(path: string, { method = "GET", json, form, onProgress }: Options) {
+  if (form && onProgress) return sendWithProgress(path, method, form, onProgress);
   return fetch(`/api/v1${path}`, {
     method,
     headers: {

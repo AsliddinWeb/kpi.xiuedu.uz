@@ -21,7 +21,11 @@
     "range": "{total} tadan {from}–{to}",
     "prevPage": "Oldingi sahifa",
     "nextPage": "Keyingi sahifa",
-    "pageN": "{n}-sahifa"
+    "pageN": "{n}-sahifa",
+    "fileUnreadable": "«{name}» faylini o'qib bo'lmadi. Agar u arxiv (WinRAR, ZIP) ichida bo'lsa, avval papkaga chiqarib, keyin qayta tanlang",
+    "uploadFailed": "Fayllar yuborilmadi: aloqa uzildi. Internetni tekshirib, qayta yuboring. Fayllar tanlangan holda qoldi",
+    "uploading": "Fayllar yuborilmoqda",
+    "processing": "Tekshirilmoqda…"
   },
   "category": {
     "methodical": "O'quv va o'quv-uslubiy faoliyat",

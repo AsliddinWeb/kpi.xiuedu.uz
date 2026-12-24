@@ -6,7 +6,8 @@ import { useRef, useState, type FormEvent } from "react";
 import Button from "@/components/ui/Button";
 import { Field, inputClass, Notice } from "@/components/ui/kit";
 import { useToast } from "@/components/ui/Toast";
-import { api } from "@/lib/client";
+import { api, ApiError } from "@/lib/client";
+import { copyToMemory } from "@/lib/files";
 import { authorShare, fmtScore, fmtSize } from "@/lib/format";
 import type { Ariza } from "@/lib/types";
 
@@ -45,6 +46,8 @@ export default function ArizaForm({ target, ariza, onDone, onCancel }: { target:
   const [files, setFiles] = useState<File[]>([]);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [progress, setProgress] = useState<number | null>(null);
 
   const authorsOk = !target.split || (/^\d+$/.test(authors.trim()) && Number(authors) >= 1 && Number(authors) <= 50);
   const authorsCount = authorsOk && target.split ? Number(authors) : 1;
@@ -61,11 +64,21 @@ export default function ArizaForm({ target, ariza, onDone, onCancel }: { target:
   ].filter(Boolean);
   const ready = missing.length === 0;
 
-  function add(list: FileList | null) {
-    if (!list) return;
+  async function add(list: FileList | null) {
+    if (!list?.length) return;
+    const chosen = [...list];
+    if (picker.current) picker.current.value = "";
+    setReading(true);
     const next = [...files];
     const left: string[] = [];
-    for (const file of list) {
+    const unreadable: string[] = [];
+    for (const original of chosen) {
+      // Fayl darhol xotiraga olinadi: keyin asl fayl o'chsa yoki o'zgarsa ham yuborish buzilmaydi.
+      const file = ACCEPT.split(",").some((ext) => original.name.toLowerCase().endsWith(ext)) && original.size <= MAX_BYTES ? await copyToMemory(original) : original;
+      if (!file) {
+        unreadable.push(original.name);
+        continue;
+      }
       if (!ACCEPT.split(",").some((ext) => file.name.toLowerCase().endsWith(ext))) toast.warn(t("badType", { name: file.name }));
       else if (file.size > MAX_BYTES) toast.warn(t("tooLarge", { name: file.name }));
       else if ([...next.map((f) => ({ name: f.name, size: f.size })), ...kept.map((f) => ({ name: f.original_filename, size: f.size_bytes }))].some((f) => f.name === file.name && f.size === file.size)) toast.warn(t("sameFile", { name: file.name }));
@@ -73,13 +86,14 @@ export default function ArizaForm({ target, ariza, onDone, onCancel }: { target:
       else next.push(file);
     }
     if (left.length) toast.warn(t("overLimit", { max: MAX_FILES, n: left.length, names: left.slice(0, 3).join(", ") + (left.length > 3 ? "…" : "") }));
+    if (unreadable.length) toast.warn(tu("fileUnreadable", { name: unreadable.slice(0, 3).join(", ") + (unreadable.length > 3 ? "…" : "") }));
     setFiles(next);
-    if (picker.current) picker.current.value = "";
+    setReading(false);
   }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!ready || busy) return;
+    if (!ready || busy || reading) return;
     setBusy(true);
     const form = new FormData();
     if (!ariza) {
@@ -94,12 +108,17 @@ export default function ArizaForm({ target, ariza, onDone, onCancel }: { target:
     for (const file of files) form.append("files", file);
     for (const file of ariza?.files ?? []) if (!kept.includes(file)) form.append("remove_file_ids", String(file.id));
     try {
-      const saved = await api<Ariza>(ariza ? `/arizalar/${ariza.id}/resubmit` : "/arizalar", { method: "POST", form });
+      const saved = await api<Ariza>(ariza ? `/arizalar/${ariza.id}/resubmit` : "/arizalar", {
+        method: "POST",
+        form,
+        onProgress: files.length ? setProgress : undefined,
+      });
       toast.ok(t(ariza ? "resubmitted" : "submitted"));
       onDone(saved);
     } catch (error) {
-      toast.fail(error);
+      toast.fail(error instanceof ApiError && error.status === 0 && files.length ? new ApiError(tu("uploadFailed"), 0) : error);
       setBusy(false);
+      setProgress(null);
     }
   }
 
@@ -186,8 +205,14 @@ export default function ArizaForm({ target, ariza, onDone, onCancel }: { target:
 
       <div className="sticky -bottom-6 -mx-6 -mb-6 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-surface px-6 py-4">
         {missing.length > 0 && <p aria-live="polite" className="mr-auto basis-full text-[13px] text-text-2 sm:basis-0 sm:flex-1">{t("missing", { list: missing.join(", ") })}</p>}
-        <Button tone="ghost" onClick={onCancel}>{tu("cancel")}</Button>
-        <Button type="submit" busy={busy} disabled={!ready}>{t(ariza ? "resubmit" : "submit")}</Button>
+        {progress !== null && busy && (
+          <div role="progressbar" aria-label={tu("uploading")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)} className="flex min-w-36 items-center gap-2 text-xs text-text-2">
+            <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-alt"><span className="block h-full rounded-full bg-accent transition-[width] duration-200" style={{ width: `${Math.round(progress * 100)}%` }} /></span>
+            <span className="tabular-nums">{progress < 1 ? `${Math.round(progress * 100)}%` : tu("processing")}</span>
+          </div>
+        )}
+        <Button tone="ghost" onClick={onCancel} disabled={busy}>{tu("cancel")}</Button>
+        <Button type="submit" busy={busy || reading} disabled={!ready}>{t(ariza ? "resubmit" : "submit")}</Button>
       </div>
     </form>
   );
